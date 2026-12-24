@@ -1,0 +1,112 @@
+package roll
+
+import "testing"
+
+func TestNotationRoundTrip(t *testing.T) {
+	for in, want := range map[string]string{
+		"d20": "1d20", "2d6+3": "2d6+3", " 4D6 kh3 ": "4d6kh3", "2d20kl1-1": "2d20kl1-1", "2d20k": "2d20kh1",
+		"d%": "1d100", "d20+2d4": "2d4+1d20", "d6+d6": "2d6", "3+d8-5": "1d8-2", "7": "7",
+	} {
+		p, err := Parse(in)
+		if err != nil || p.String() != want {
+			t.Errorf("Parse(%q) = %q, %v; want %q", in, p, err, want)
+			continue
+		}
+		if again, err := Parse(p.String()); err != nil || again.String() != want {
+			t.Errorf("%q does not read back: %q, %v", want, again, err)
+		}
+	}
+}
+
+func TestBadNotation(t *testing.T) {
+	for _, in := range []string{"", "d", "d7", "0d6", "21d6", "-d6", "2d6+", "+", "--3", "4d6kh5", "4d6kh0", "x", "d6+x",
+		"99999", "999+999", "2d6kh1+d6", "2d6kh1+2d6kh1"} {
+		if p, err := Parse(in); err == nil {
+			t.Errorf("Parse(%q) = %q, want an error", in, p)
+		}
+	}
+}
+
+func fixed(vals ...int) func(int) int {
+	i := -1
+	return func(int) int { i++; return vals[i] }
+}
+
+func TestTotalsAndKeep(t *testing.T) {
+	for _, c := range []struct {
+		pool  string
+		draws []int
+		total int
+	}{
+		{"2d6+3", []int{4, 2}, 9}, {"4d6kh3", []int{1, 6, 1, 5}, 12}, {"2d20kl1", []int{20, 3}, 3},
+		{"2d20kh1-2", []int{20, 20}, 18}, {"1d100", []int{100}, 100},
+	} {
+		p, _ := Parse(c.pool)
+		if r := p.rollWith(fixed(c.draws...)); r.Total != c.total {
+			t.Errorf("%s with %v = %d, want %d", c.pool, c.draws, r.Total, c.total)
+		}
+	}
+}
+
+func TestOmenIgnoresDropped(t *testing.T) {
+	p, _ := Parse("2d20kh1")
+	if o := p.rollWith(fixed(1, 20)).Omen(); o != 1 {
+		t.Errorf("omen %d, want 1", o)
+	}
+	if o := p.rollWith(fixed(1, 9)).Omen(); o != 0 {
+		t.Errorf("a dropped 1 gave omen %d", o)
+	}
+}
+
+func TestPoolLimits(t *testing.T) {
+	var p Pool
+	for i := 0; i < MaxDice; i++ {
+		if !p.Add(6) {
+			t.Fatal("no room too early")
+		}
+	}
+	if p.Add(20) || p.Add(7) {
+		t.Error("added a die that should be refused")
+	}
+	p.SetKeep(-1)
+	for p.Remove(6) {
+	}
+	if len(p.Groups) != 0 {
+		t.Error("groups left over")
+	}
+	p.AddMod(5000)
+	if p.Mod != MaxMod {
+		t.Error("modifier not bounded")
+	}
+}
+
+// Chi-squared against a fair die. The bound is far out (about 1 in 10 million).
+func TestFair(t *testing.T) {
+	for _, n := range Kinds {
+		const per = 2000
+		count := make([]int, n+1)
+		for i := 0; i < per*n; i++ {
+			count[fair(n)]++
+		}
+		if count[0] != 0 {
+			t.Fatal("rolled a zero")
+		}
+		x := 0.0
+		for _, c := range count[1:] {
+			d := float64(c - per)
+			x += d * d / per
+		}
+		df := float64(n - 1)
+		if limit := df + 7.5*sqrt(2*df) + 20; x > limit {
+			t.Errorf("d%d looks loaded: chi2 %.1f > %.1f", n, x, limit)
+		}
+	}
+}
+
+func sqrt(v float64) float64 {
+	x := v
+	for i := 0; i < 40; i++ {
+		x = (x + v/x) / 2
+	}
+	return x
+}

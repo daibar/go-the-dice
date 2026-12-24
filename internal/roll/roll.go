@@ -1,0 +1,336 @@
+// Package roll is the dice themselves: a pool, its notation, and fair results.
+package roll
+
+import (
+	"crypto/rand"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Kinds are the dice on offer, in the order they are always listed.
+var Kinds = []int{4, 6, 8, 10, 12, 20, 100}
+
+const (
+	MaxDice = 20  // a pool holds at most this many dice
+	MaxMod  = 999 // and at most this much added or taken away
+)
+
+// Group is some dice of one kind. Keep > 0 counts only the highest Keep of
+// them, Keep < 0 only the lowest, and 0 counts them all.
+type Group struct {
+	Sides, N, Keep int
+}
+
+// Pool is everything thrown at once, plus a flat modifier.
+type Pool struct {
+	Groups []Group
+	Mod    int
+}
+
+// Die is one result. Dropped dice were rolled but do not count.
+type Die struct {
+	Sides, Value int
+	Dropped      bool
+}
+
+// Result is a finished roll.
+type Result struct {
+	Dice  []Die
+	Mod   int
+	Total int
+}
+
+func known(sides int) bool {
+	for _, k := range Kinds {
+		if k == sides {
+			return true
+		}
+	}
+	return false
+}
+
+// Count is the number of dice in the pool.
+func (p Pool) Count() int {
+	n := 0
+	for _, g := range p.Groups {
+		n += g.N
+	}
+	return n
+}
+
+// Add puts one more die in the pool and reports whether there was room.
+func (p *Pool) Add(sides int) bool {
+	if !known(sides) || p.Count() >= MaxDice {
+		return false
+	}
+	for i := range p.Groups {
+		if p.Groups[i].Sides == sides {
+			p.Groups[i].N++
+			return true
+		}
+	}
+	p.Groups = append(p.Groups, Group{Sides: sides, N: 1})
+	sort.Slice(p.Groups, func(a, b int) bool { return p.Groups[a].Sides < p.Groups[b].Sides })
+	return true
+}
+
+// Remove takes one die of a kind back out.
+func (p *Pool) Remove(sides int) bool {
+	for i := range p.Groups {
+		g := &p.Groups[i]
+		if g.Sides != sides {
+			continue
+		}
+		g.N--
+		if g.Keep > g.N {
+			g.Keep = g.N
+		}
+		if g.Keep < -g.N {
+			g.Keep = -g.N
+		}
+		if g.N == 0 {
+			p.Groups = append(p.Groups[:i], p.Groups[i+1:]...)
+		}
+		return true
+	}
+	return false
+}
+
+// AddMod changes the modifier, within bounds.
+func (p *Pool) AddMod(d int) {
+	p.Mod = max(-MaxMod, min(MaxMod, p.Mod+d))
+}
+
+// SetKeep applies one keep rule to every kind of die in the pool.
+func (p *Pool) SetKeep(k int) {
+	for i := range p.Groups {
+		p.Groups[i].Keep = max(-p.Groups[i].N, min(p.Groups[i].N, k))
+	}
+}
+
+// String writes the pool as dice notation; Parse reads it back.
+func (p Pool) String() string {
+	var b strings.Builder
+	for i, g := range p.Groups {
+		if i > 0 {
+			b.WriteByte('+')
+		}
+		b.WriteString(g.String())
+	}
+	if p.Mod != 0 {
+		if p.Mod > 0 && b.Len() > 0 {
+			b.WriteByte('+')
+		}
+		b.WriteString(strconv.Itoa(p.Mod))
+	}
+	return b.String()
+}
+
+func (g Group) String() string {
+	s := fmt.Sprintf("%dd%d", g.N, g.Sides)
+	if g.Keep > 0 {
+		s += "kh" + strconv.Itoa(g.Keep)
+	} else if g.Keep < 0 {
+		s += "kl" + strconv.Itoa(-g.Keep)
+	}
+	return s
+}
+
+// Parse reads notation such as "2d6+3", "d20", "4d6kh3", "2d20kl1-1" or "d%".
+func Parse(s string) (Pool, error) {
+	var p Pool
+	s = strings.ToLower(strings.Join(strings.Fields(s), ""))
+	if s == "" {
+		return p, errors.New("nothing to roll")
+	}
+	s = strings.ReplaceAll(s, "d%", "d100")
+	for len(s) > 0 {
+		sign := 1
+		if s[0] == '+' || s[0] == '-' {
+			if s[0] == '-' {
+				sign = -1
+			}
+			s = s[1:]
+		}
+		end := strings.IndexAny(s, "+-")
+		if end < 0 {
+			end = len(s)
+		}
+		term := s[:end]
+		s = s[end:]
+		if term == "" || s == "+" || s == "-" {
+			return p, errors.New("there is a + or - with nothing after it")
+		}
+		if err := p.term(term, sign); err != nil {
+			return p, err
+		}
+	}
+	if p.Mod > MaxMod || p.Mod < -MaxMod {
+		return p, fmt.Errorf("the modifier can be at most %d", MaxMod)
+	}
+	return p, nil
+}
+
+func (p *Pool) term(t string, sign int) error {
+	n, rest, isDice := strings.Cut(t, "d")
+	if !isDice {
+		v, err := number(t)
+		if err != nil {
+			return err
+		}
+		p.Mod += sign * v
+		return nil
+	}
+	if sign < 0 {
+		return fmt.Errorf("dice can't be taken away: -%s", t)
+	}
+	g := Group{N: 1}
+	var err error
+	if n != "" {
+		if g.N, err = number(n); err != nil {
+			return err
+		}
+	}
+	sides, keep, hasKeep := strings.Cut(rest, "k")
+	if g.Sides, err = number(sides); err != nil {
+		return err
+	}
+	if !known(g.Sides) {
+		return fmt.Errorf("no d%d here: use d4, d6, d8, d10, d12, d20 or d100", g.Sides)
+	}
+	if g.N < 1 || p.Count()+g.N > MaxDice {
+		return fmt.Errorf("roll between 1 and %d dice", MaxDice)
+	}
+	if hasKeep {
+		dir := 1
+		switch {
+		case strings.HasPrefix(keep, "h"):
+			keep = keep[1:]
+		case strings.HasPrefix(keep, "l"):
+			keep, dir = keep[1:], -1
+		}
+		k := 1
+		if keep != "" {
+			if k, err = number(keep); err != nil {
+				return err
+			}
+		}
+		if k < 1 || k > g.N {
+			return fmt.Errorf("can't keep %d of %d dice", k, g.N)
+		}
+		g.Keep = dir * k
+	}
+	for i := range p.Groups {
+		if have := &p.Groups[i]; have.Sides == g.Sides {
+			if have.Keep != g.Keep {
+				return fmt.Errorf("two different keep rules for d%d", g.Sides)
+			}
+			if g.Keep != 0 {
+				return fmt.Errorf("write the d%ds as one group to use keep", g.Sides)
+			}
+			have.N += g.N
+			return nil
+		}
+	}
+	p.Groups = append(p.Groups, g)
+	sort.Slice(p.Groups, func(a, b int) bool { return p.Groups[a].Sides < p.Groups[b].Sides })
+	return nil
+}
+
+func number(s string) (int, error) {
+	if s == "" || len(s) > 4 {
+		return 0, fmt.Errorf("can't read %q as a number", s)
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return 0, fmt.Errorf("can't read %q as a number", s)
+		}
+	}
+	return strconv.Atoi(s)
+}
+
+// fair returns 1..n with every value equally likely. The system's secure
+// random source is used, and draws that would favour low numbers are thrown out.
+func fair(n int) int {
+	var b [4]byte
+	limit := (1 << 32) / uint64(n) * uint64(n)
+	for {
+		if _, err := rand.Read(b[:]); err != nil {
+			panic("no random source: " + err.Error())
+		}
+		if v := uint64(binary.LittleEndian.Uint32(b[:])); v < limit {
+			return int(v%uint64(n)) + 1
+		}
+	}
+}
+
+// Roll throws the pool.
+func (p Pool) Roll() Result { return p.rollWith(fair) }
+
+func (p Pool) rollWith(draw func(int) int) Result {
+	r := Result{Mod: p.Mod, Total: p.Mod}
+	for _, g := range p.Groups {
+		first := len(r.Dice)
+		for i := 0; i < g.N; i++ {
+			r.Dice = append(r.Dice, Die{Sides: g.Sides, Value: draw(g.Sides)})
+		}
+		if g.Keep != 0 {
+			dice := r.Dice[first:]
+			order := make([]int, len(dice))
+			for i := range order {
+				order[i] = i
+			}
+			sort.SliceStable(order, func(a, b int) bool {
+				if g.Keep > 0 {
+					return dice[order[a]].Value > dice[order[b]].Value
+				}
+				return dice[order[a]].Value < dice[order[b]].Value
+			})
+			for _, i := range order[max(g.Keep, -g.Keep):] {
+				dice[i].Dropped = true
+			}
+		}
+		for _, d := range r.Dice[first:] {
+			if !d.Dropped {
+				r.Total += d.Value
+			}
+		}
+	}
+	return r
+}
+
+// Omen is +1 when a counted d20 shows 20, -1 when one shows 1, and 0
+// otherwise (including when both happen at once).
+func (r Result) Omen() int {
+	hi, lo := 0, 0
+	for _, d := range r.Dice {
+		if d.Sides == 20 && !d.Dropped {
+			if d.Value == 20 {
+				hi = 1
+			} else if d.Value == 1 {
+				lo = 1
+			}
+		}
+	}
+	return hi - lo
+}
+
+// String spells the roll out: "d6 4, d6 (2), +3 = 7", dropped dice in brackets.
+func (r Result) String() string {
+	parts := make([]string, 0, len(r.Dice)+1)
+	for _, d := range r.Dice {
+		if d.Dropped {
+			parts = append(parts, fmt.Sprintf("d%d (%d)", d.Sides, d.Value))
+		} else {
+			parts = append(parts, fmt.Sprintf("d%d %d", d.Sides, d.Value))
+		}
+	}
+	if r.Mod != 0 {
+		parts = append(parts, fmt.Sprintf("%+d", r.Mod))
+	}
+	return fmt.Sprintf("%s = %d", strings.Join(parts, ", "), r.Total)
+}

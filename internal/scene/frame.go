@@ -145,7 +145,7 @@ func (s *Scene) expose() {
 	s.stale = true
 }
 
-// shadows marks the lights each cell of the altar has lost behind a die.
+// shadows marks the lights each cell of the table has lost behind a die.
 func (s *Scene) shadows() {
 	for i := range s.grid {
 		g := &s.grid[i]
@@ -225,9 +225,6 @@ func (s *Scene) backdrop(t float64) {
 				x, y := float64(c)-s.mx, float64(r)*s.asp-s.my
 				k := 1 + 1.6*math.Exp(-math.Hypot(x, y)/s.mr*0.9)
 				s.put(c, r, g.ch, g.c.mul(k))
-				continue
-			case mWindow:
-				s.put(c, r, g.ch, g.c.mul(0.5+0.35*noise(t*1.3+float64(c/3), float64(r/6))))
 				continue
 			}
 			col := vec{}
@@ -430,6 +427,10 @@ func (s *Scene) drawDice() {
 		s.depth[i] = math.Inf(-1)
 	}
 	moon := s.moonColour().mul(0.95)
+	edge := vec{0.03, 0.03, 0.03}
+	if s.Dark {
+		edge = vec{0.46, 0.48, 0.54} // a pale rim, or they would sink into the table
+	}
 	for _, d := range s.dice {
 		x, y := s.project(d.pos)
 		R := d.r*s.unit + 1
@@ -442,9 +443,13 @@ func (s *Scene) drawDice() {
 		// light on each face, once
 		d.face = d.face[:0]
 		shade := make([]vec, len(d.n))
-		base := tint(d.sides)
-		if d.out && !s.moving && s.shown >= 0 {
-			base = vec{0.30, 0.31, 0.33}
+		base := vec{1.25, 1.21, 1.12}
+		if s.Dark {
+			base = vec{0.20, 0.22, 0.29}
+		}
+		faded := d.out && !s.moving && s.shown >= 0
+		if faded {
+			base = base.mul(0.42)
 		}
 		for i, n := range d.n {
 			in := dusk.add(moon.mul(math.Max(0, n.dot(moonDir)) * 0.62))
@@ -491,7 +496,7 @@ func (s *Scene) drawDice() {
 							m = m.add(shade[h.f])
 						}
 					}
-					s.put(c, r, stroke(-gy, gx), m.mul(1.5/float64(n)).add(vec{0.03, 0.03, 0.03}))
+					s.put(c, r, stroke(-gy, gx), m.mul(1.5/float64(n)).add(edge))
 					continue
 				}
 				// the face most of the cell belongs to, and any other in it
@@ -508,20 +513,30 @@ func (s *Scene) drawDice() {
 				}
 				if ink*2 >= n {
 					// only the number on top is bright, so it is the one that is read
-					hot := base.mul(0.45).add(vec{0.72, 0.70, 0.60})
-					if d.n[f][2] < 0.97 && d.kind != 4 {
-						hot = shade[f].mul(1.25)
+					top := d.n[f][2] > 0.97 || d.kind == 4
+					switch {
+					case !s.Dark && top: // cut dark into a light die
+						s.put(c, r, ' ', vec{})
+					case !s.Dark:
+						s.put(c, r, '.', shade[f].mul(0.4))
+					case top:
+						s.put(c, r, "@#"[(c+r)&1], vec{0.95, 0.94, 0.88}.mul(1-0.5*float64(b2i(faded))))
+					default:
+						s.put(c, r, "@#"[(c+r)&1], shade[f].mul(2.2))
 					}
-					s.put(c, r, "@#"[(c+r)&1], hot)
 					continue
 				}
 				if g >= 0 {
 					e := d.n[f].cross(d.n[g])
-					s.put(c, r, stroke(e[0], e.dot(upScr)), shade[f].add(shade[g]).mul(1.05).add(vec{0.02, 0.02, 0.02}))
+					s.put(c, r, stroke(e[0], e.dot(upScr)), shade[f].add(shade[g]).mul(1.05).add(edge))
 					continue
 				}
-				v := clamp(math.Sqrt(d.face[f])*1.0+(hash(c-int(x), r-int(y/s.asp))-0.5)*0.10, 0.08, 0.8)
-				s.put(c, r, " .:;-=+*ox"[int(v*9.99)], shade[f].mul(0.72))
+				v := clamp(math.Sqrt(d.face[f])*1.0+(hash(c-int(x), r-int(y/s.asp))-0.5)*0.10, 0.08, 0.99)
+				if s.Dark {
+					s.put(c, r, " .:;-=+*ox"[int(v*9.99)], shade[f].mul(0.8))
+				} else {
+					s.put(c, r, "-=+*ox%%#&"[int(v*9.99)], shade[f].mul(0.8)) // solid enough for the numbers to show
+				}
 			}
 		}
 	}

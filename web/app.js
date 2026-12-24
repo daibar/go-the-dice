@@ -4,7 +4,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const MONO = '"DejaVu Sans Mono", Menlo, Consolas, "Courier New", monospace';
-  const KINDS = [[4, '#5fd3b4'], [6, '#e6d9b4'], [8, '#b79bf2'], [10, '#86b6f5'], [12, '#eda654'], [20, '#9be58a'], [100, '#c0c9d8']];
+  const KINDS = [4, 6, 8, 10, 12, 20, 100];
   const canvas = $('table'), marks = $('marks'), mctx = marks.getContext('2d');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const now = () => performance.now() / 1000;
@@ -180,7 +180,7 @@
     noise = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    // wind through the graves
+    // a light wind
     const src = ac.createBufferSource(), low = ac.createBiquadFilter(), g = ac.createGain(), slow = ac.createOscillator(), deep = ac.createGain();
     src.buffer = noise; src.loop = true; low.type = 'bandpass'; low.frequency.value = 320; low.Q.value = 1.1; g.gain.value = 0.035;
     slow.frequency.value = 0.09; deep.gain.value = 150; slow.connect(deep).connect(low.frequency);
@@ -195,7 +195,7 @@
       src.buffer = noise; f.type = 'bandpass'; f.frequency.value = 900 + Math.random() * 1500; f.Q.value = 5;
       g.gain.setValueAtTime(0.75 * h, t); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.07);
       src.connect(f).connect(g).connect(out); src.start(t, Math.random() * 3, 0.1);
-      const o = ac.createOscillator(), og = ac.createGain();   // the thud of the altar underneath
+      const o = ac.createOscillator(), og = ac.createGain();   // the thud of the table underneath
       o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.09);
       og.gain.setValueAtTime(0.35 * h, t); og.gain.exponentialRampToValueAtTime(0.0008, t + 0.11);
       o.connect(og).connect(out); o.start(t); o.stop(t + 0.13);
@@ -233,7 +233,7 @@
 
   // --- buttons ------------------------------------------------------------------------------------
   const keeps = [[0, 'keep all'], [1, 'keep high'], [-1, 'keep low']];
-  let keep = 0;
+  let keep = 0, dark = store.get('dice', 'light') === 'dark';
   function show() {
     const p = go.pool(), box = $('pool');
     box.replaceChildren();
@@ -244,8 +244,9 @@
       b.onclick = () => { go.remove(g.sides); changed(); };
       box.append(b);
     }
-    if (!p.groups.length) box.textContent = 'tap dice to lay them on the altar';
+    if (!p.groups.length) box.textContent = 'tap dice to lay them on the table';
     $('mod').textContent = (p.mod < 0 ? '−' : '+') + Math.abs(p.mod);
+    $('colour').textContent = dark ? 'dark dice' : 'light dice';
     $('keep').textContent = keeps.find((k) => k[0] === keep)[1];
     const total = p.groups.reduce((n, g) => n + g.n, 0);
     for (const b of $('dice').children) b.disabled = total >= 20 || busy;
@@ -271,9 +272,9 @@
     $('forget').hidden = !past.length;
   }
   function wire() {
-    for (const [n, c] of KINDS) {
+    for (const n of KINDS) {
       const b = document.createElement('button');
-      b.textContent = n === 100 ? 'd%' : 'd' + n; b.style.setProperty('--c', c);
+      b.textContent = n === 100 ? 'd%' : 'd' + n;
       b.setAttribute('aria-label', `add a d${n}`);
       b.onclick = () => { wake(); if (go.add(n)) changed(); };
       $('dice').append(b);
@@ -282,6 +283,7 @@
     $('less').onclick = () => { go.mod(-1); changed(); };
     $('more').onclick = () => { go.mod(1); changed(); };
     $('keep').onclick = () => { keep = keep === 0 ? 1 : keep === 1 ? -1 : 0; changed(); };
+    $('colour').onclick = () => { dark = !dark; store.set('dice', dark ? 'dark' : 'light'); go.dark(dark); frameAt = 0; show(); };
     $('roll').onclick = () => roll();
     $('log').onclick = () => { const p = $('past'); p.hidden = !p.hidden; $('log').setAttribute('aria-expanded', !p.hidden); if (!p.hidden) list(); };
     $('forget').onclick = () => { past = []; store.set('past', past); list(); };
@@ -311,7 +313,7 @@
 
   window.diceReady = (api) => {
     go = api;
-    go.still(calm.matches);
+    go.still(calm.matches); go.dark(dark);
     calm.addEventListener('change', () => go.still(calm.matches));
     wire();
     if (!go.set(store.get('pool', '') || '1d20')) go.set('1d20');

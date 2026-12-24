@@ -1,6 +1,6 @@
 // Package scene paints the table at night as a grid of coloured characters.
 //
-// The still parts (graveyard, stone altar, crimson cloth) are worked out once
+// The still parts (hills, pines, grass, the table) are worked out once
 // per size. Every frame then lights them, traces the dice through them, and
 // picks a character for each cell: strokes along edges, a texture for each
 // surface, and denser marks where there is more light.
@@ -14,7 +14,7 @@ import (
 
 const (
 	tilt     = 0.98 // how far the view looks down, in radians
-	altarH   = 1.3  // height of the altar
+	tableH   = 1.3  // height of the table
 	clothRim = 0.32
 )
 
@@ -23,22 +23,19 @@ var (
 	toEye      = vec{0, -cosT, sinT}
 	upScr      = vec{0, sinT, cosT}
 	moonDir    = vec{-0.42, 0.50, 0.92}.unit()
-	moonCol    = vec{0.50, 0.86, 0.66}
-	fireCol    = vec{1.0, 0.60, 0.25}
+	moonCol    = vec{0.70, 0.80, 0.77}
+	fireCol    = vec{0.95, 0.76, 0.54}
 )
 
 // what a cell is made of
 const (
 	mSky = iota
-	mFar // cathedral and pines, black against the sky
-	mWindow
+	mFar // hills and pines, dark against the sky
 	mGrass
-	mTomb
 	mStone
 	mBrick
 	mCloth
 	mTrim
-	mSigil
 	mWax
 )
 
@@ -97,6 +94,7 @@ type Scene struct {
 	moving bool
 	stale  bool // the dice moved, so the shadows did too
 	now    float64
+	Dark   bool // dark dice with light numbers, or light dice with dark ones
 	Still  bool // no tumbling: for people who asked for less motion
 }
 
@@ -137,16 +135,16 @@ func (s *Scene) Resize(cols, rows int, aspect float64, right, low int) {
 	s.by = 4.4
 	s.bx = 4.9
 	s.unit = halfW / (s.bx + 1.0)
-	need := func() float64 { return s.unit * ((s.by+1.15)*2*sinT + altarH*cosT) }
+	need := func() float64 { return s.unit * ((s.by+1.15)*2*sinT + tableH*cosT) }
 	if need() > table {
-		s.by = math.Max(2.7, (table/s.unit-altarH*cosT)/(2*sinT)-1.15)
+		s.by = math.Max(2.7, (table/s.unit-tableH*cosT)/(2*sinT)-1.15)
 		if need() > table {
 			s.unit *= table / need()
 			s.bx = clamp(halfW/s.unit-1.0, 4.9, 7.5)
 		}
 	}
 	s.cx = w / 2
-	s.cy = h - (table-need())*0.35 - s.unit*(altarH*cosT+(s.by+1.0)*sinT)
+	s.cy = h - (table-need())*0.35 - s.unit*(tableH*cosT+(s.by+1.0)*sinT)
 	top := s.cy - s.unit*(s.by+1.0)*sinT
 	s.hor = int(top/aspect - math.Max(3, 0.05*float64(rows)))
 	s.mr = math.Min(w*0.24, float64(s.hor)*aspect*0.43)
@@ -167,7 +165,7 @@ func (s *Scene) project(p vec) (float64, float64) {
 func (s *Scene) paint() {
 	s.grid = make([]ground, s.Cols*s.Rows)
 	bx, by := s.bx, s.by
-	ax, ay := bx+1.0, by+1.0 // the altar
+	ax, ay := bx+1.0, by+1.0 // the table
 	thin := 0.55 / s.unit    // half a cell on the table
 	for r := 0; r < s.Rows; r++ {
 		for c := 0; c < s.Cols; c++ {
@@ -186,19 +184,17 @@ func (s *Scene) paint() {
 			fx, fy := math.Abs(x), math.Abs(y)
 			switch {
 			case fx < bx && fy < by:
-				g.m, g.c = mCloth, vec{0.40, 0.045, 0.075}
+				g.m, g.c = mCloth, vec{0.33, 0.335, 0.35}
 				ex, ey := bx-fx, by-fy
 				if ex < clothRim && ex > clothRim-2.2*thin || ey < clothRim && ey > clothRim-2.2*ty {
-					g.m, g.c = mTrim, vec{0.62, 0.42, 0.14}
+					g.m, g.c = mTrim, vec{0.44, 0.43, 0.40}
 					g.ch = '='
 					if ex < clothRim {
 						g.ch = '|'
 					}
-				} else {
-					s.sigil(g, x, y, thin)
 				}
 				n := noise(x*1.1+9, y*1.4)
-				g.c = g.c.mul(0.7 + 0.6*n) // the nap of the velvet
+				g.c = g.c.mul(0.7 + 0.6*n) // the nap of the felt
 			case fx < ax && fy < ay:
 				g.m = mStone
 				n := noise(x*2.3, y*2.3)
@@ -217,7 +213,7 @@ func (s *Scene) paint() {
 				if g.ch == 0 && hash(c/3+7, r) > 0.93 {
 					g.ch = "~/\\,"[int(g.h*3.99)] // cracks
 				}
-			case fx < ax && y < 0 && v > -ay*sinT-altarH*cosT:
+			case fx < ax && y < 0 && v > -ay*sinT-tableH*cosT:
 				z := (v + ay*sinT) / cosT
 				g.m = mBrick
 				g.p, g.n = vec{x, -ay, z}, vec{0, -1, 0}
@@ -231,13 +227,13 @@ func (s *Scene) paint() {
 				}
 			default:
 				g.m = mGrass
-				g.p = vec{x, (v + altarH*cosT) / sinT, -altarH}
+				g.p = vec{x, (v + tableH*cosT) / sinT, -tableH}
 				n := noise(x*0.7+3, y*0.9)
-				g.c = vec{0.16, 0.30, 0.13}.mul(0.45 + 0.9*n)
+				g.c = vec{0.20, 0.25, 0.20}.mul(0.45 + 0.9*n)
 				if n > 0.7 {
-					g.c = vec{0.33, 0.33, 0.14}.mul(n)
+					g.c = vec{0.29, 0.30, 0.23}.mul(n)
 				}
-				// the altar keeps the moon off the grass right beside it
+				// the table keeps the moon off the grass right beside it
 				if d := math.Max(fx-ax, -ay-g.p[1]); d < 0.5 && y < ay {
 					g.c = g.c.mul(0.35 + 1.3*d)
 				}
@@ -245,49 +241,15 @@ func (s *Scene) paint() {
 		}
 	}
 	s.skyline()
-	s.tombs(ax, ay)
 	s.candles(bx, by)
 	s.expose()
 }
 
-// sigil sews a gold circle into the cloth.
-func (s *Scene) sigil(g *ground, x, y, thin float64) {
-	R := math.Min(s.bx, s.by) - clothRim - 0.35
-	d := math.Hypot(x, y)
-	line := func(nx, ny float64) { // the character for a line with this normal
-		g.m, g.c = mSigil, vec{0.50, 0.28, 0.12}
-		a := math.Atan2(ny*sinT, nx)
-		g.ch = "|/-\\|/-\\|"[int(math.Mod(-a+4*math.Pi+math.Pi/2+math.Pi/8-math.Pi/2, 2*math.Pi)/(math.Pi/4))]
-	}
-	w := thin * 1.25
-	if math.Abs(d-R) < w || math.Abs(d-R*0.86) < w {
-		line(x, y)
-		return
-	}
-	if d > R*0.86 && d < R {
-		if a := math.Mod(math.Atan2(y, x)/(2*math.Pi)*28+28, 1); a > 0.3 && a < 0.62 && math.Abs(d-R*0.93) < R*0.035 {
-			g.m, g.c = mSigil, vec{0.55, 0.32, 0.12}
-			g.ch = "+*x%^o&"[int(hash(int(math.Atan2(y, x)/(2*math.Pi)*28+28), 5)*6.99)]
-		}
-		return
-	}
-	// a seven-pointed star, one point for each kind of die
-	for i := 0; i < 7; i++ {
-		a := math.Pi/2 + float64(i)*2*math.Pi*3/7
-		nx, ny := math.Cos(a+3*math.Pi/7), math.Sin(a+3*math.Pi/7)
-		if math.Abs(x*nx+y*ny-R*0.86*math.Cos(3*math.Pi/7)) < w*0.8 && d < R*0.86 {
-			line(nx, ny)
-			return
-		}
-	}
-}
-
-// skyline cuts pines and a cathedral out of the bottom of the sky.
+// skyline cuts hills and pines out of the bottom of the sky.
 func (s *Scene) skyline() {
 	w := float64(s.Cols)
 	base := float64(s.hor) * s.asp
-	big := clamp(base*0.55, 8, 40) // height of the cathedral
-	kx := s.cx - math.Min(s.cx*0.66, s.mr*1.75)
+	big := clamp(base*0.55, 8, 40) // height of the tallest pines
 	for r := 0; r < s.hor; r++ {
 		for c := 0; c < s.Cols; c++ {
 			x, h := float64(c)+0.5, base-(float64(r)+0.5)*s.asp
@@ -295,45 +257,7 @@ func (s *Scene) skyline() {
 			set := func(ch byte, col vec) { g.m, g.ch, g.c = mFar, ch, col }
 			// far hills
 			if h < big*(0.16+0.16*noise(x*0.05, 4)) {
-				set(".:,"[int(g.h*2.99)], vec{0.05, 0.10, 0.09})
-			}
-			// the cathedral: nave, two towers with spires, a crossing spire
-			u := (x - kx) / big
-			v := h / big
-			stone := vec{0.13, 0.19, 0.20}
-			for _, t := range [][3]float64{{-0.30, 0.095, 0.56}, {0.02, 0.095, 0.56}, {0.36, 0.05, 0.50}} {
-				du := math.Abs(u - t[0])
-				tip := t[2] + (1-du/t[1])*0.42
-				if du < t[1] && v < tip {
-					set('#', stone)
-					if v > t[2] {
-						set("/\\"[b2i(u > t[0])], stone.mul(1.3))
-					} else if du > t[1]-1.1/big {
-						set('|', stone.mul(1.4))
-					}
-					if du < 0.02 && v > 0.36 && v < 0.48 {
-						g.m, g.ch, g.c = mWindow, '|', vec{0.95, 0.62, 0.22}
-					}
-				}
-			}
-			roof := 0.40 - math.Max(0, math.Abs(u-0.30)-0.26)*1.2
-			if u > 0.1 && u < 0.62 && v < roof && g.m == mSky {
-				set('=', stone.mul(0.8))
-				if v < 0.26 {
-					set('H', stone.mul(0.7))
-				}
-				if v > 0.09 && v < 0.21 && math.Mod(u*big+100, 4) < 1 {
-					g.m, g.ch, g.c = mWindow, '|', vec{0.90, 0.50, 0.18}
-				}
-			}
-			if u > -0.21 && u < -0.07 && v < 0.5 {
-				set('#', stone.mul(0.85))
-				if d := math.Hypot(u+0.14, v-0.36); d < 0.055 {
-					g.m, g.ch, g.c = mWindow, "*%"[b2i(d < 0.03)], vec{0.9, 0.35, 0.3}
-				}
-				if math.Abs(u+0.14) < 0.03 && v < 0.15 {
-					g.m, g.ch, g.c = mWindow, ':', vec{0.7, 0.4, 0.16}
-				}
+				set(".:,"[int(g.h*2.99)], vec{0.07, 0.09, 0.10})
 			}
 			// pines in front, thick at the sides and low in the middle
 			for k := 0; k < 2; k++ {
@@ -344,16 +268,13 @@ func (s *Scene) skyline() {
 					tx := (j + 0.2 + 0.6*q) * gap
 					edge := math.Abs(tx-w/2) / (w / 2)
 					th := big * (0.2 + 0.45*edge*edge + 0.25*q) * (1 - 0.35*float64(k))
-					if math.Abs(tx-kx) < big*0.6 {
-						th *= 0.45
-					}
 					if h > th {
 						continue
 					}
 					tier := math.Mod(th-h, 4.2) / 4.2
 					half := (th-h)*0.22 + tier*1.5
 					if dx := x - tx; math.Abs(dx) < half {
-						col := vec{0.05, 0.13, 0.09}.mul(0.8 + 0.5*q + 0.3*float64(k))
+						col := vec{0.09, 0.13, 0.125}.mul(0.8 + 0.5*q + 0.3*float64(k))
 						ch := "^:;"[int(g.h*2.99)]
 						if math.Abs(dx) > half-1 {
 							ch = "/\\"[b2i(dx > 0)]
@@ -372,73 +293,6 @@ func b2i(b bool) int {
 		return 1
 	}
 	return 0
-}
-
-// tombs stands gravestones and crosses in the grass behind the altar.
-func (s *Scene) tombs(ax, ay float64) {
-	_, top := s.project(vec{0, ay, 0})
-	size := clamp(s.unit*1.05, 4, 13)
-	for i := 0; i < 40; i++ {
-		x := (float64(i) + 0.15 + 0.7*hash(i, 61)) * size * 1.25
-		if x > float64(s.Cols) {
-			break
-		}
-		side := math.Abs(x-s.cx) > (ax+0.4)*s.unit
-		foot := top - 0.4*s.asp - hash(i, 62)*1.5*s.asp
-		if side {
-			foot += hash(i, 63) * s.unit * 6
-		}
-		hgt := size * (0.8 + 0.6*hash(i, 64))
-		wid := size * (0.30 + 0.12*hash(i, 65))
-		cross := hash(i, 66) > 0.6
-		lean := (hash(i, 67) - 0.5) * 0.35
-		if hash(i, 68) < 0.2 {
-			continue
-		}
-		for r := int((foot - hgt) / s.asp); r <= int(foot/s.asp); r++ {
-			for c := int(x - size); c < int(x+size); c++ {
-				if r < 0 || r >= s.Rows || c < 0 || c >= s.Cols {
-					continue
-				}
-				v := foot - (float64(r)+0.5)*s.asp
-				u := float64(c) + 0.5 - x - lean*v
-				in, rim := false, false
-				if cross {
-					a := math.Abs(u) < 1.1 && v < hgt
-					b := math.Abs(u) < wid*0.95 && math.Abs(v-hgt*0.66) < s.asp*0.55
-					in = v >= 0 && (a || b)
-				} else {
-					cap := hgt - wid + math.Sqrt(math.Max(0, wid*wid-u*u))
-					in = v >= 0 && math.Abs(u) < wid && v < cap
-					rim = in && (math.Abs(u) > wid-1.1 || v > cap-s.asp)
-				}
-				if !in || s.cell(c, r).m >= mStone {
-					continue
-				}
-				g := s.cell(c, r)
-				g.m, g.ch = mTomb, 0
-				g.p = vec{(x - s.cx) / s.unit, ((s.cy-foot)/s.unit + altarH*cosT) / sinT, -0.6}
-				g.n = vec{-0.5, -0.1, 0.8}.unit() // enough to catch the moon
-				g.c = vec{0.40, 0.50, 0.49}.mul(0.7 + 0.5*g.h)
-				switch {
-				case cross:
-					g.ch = '|'
-					if math.Abs(u) > 1.1 {
-						g.ch = '='
-					}
-				case rim && v > hgt-wid*0.5:
-					g.ch = '-'
-				case rim:
-					g.ch = "/|\\"[1+b2i(u > 0 && v > hgt-wid)-b2i(u < 0 && v > hgt-wid)]
-				case math.Abs(v-hgt*0.5) < s.asp*0.5 && math.Abs(u) < wid*0.55:
-					g.ch = '~'
-				}
-				if rim || cross {
-					g.c = g.c.mul(1.5)
-				}
-			}
-		}
-	}
 }
 
 func (s *Scene) candles(bx, by float64) {

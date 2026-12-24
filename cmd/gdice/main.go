@@ -28,11 +28,13 @@ On the table:
   space, enter   roll               1-7   add d4 d6 d8 d10 d12 d20 d%
   + -            modifier           k     keep all, highest, lowest
   backspace      take a die away    c     clear
+  d              light or dark dice (-dark starts with dark)
   q              leave
 `
 
 func main() {
 	plain := flag.Bool("p", false, "print one roll and leave")
+	dark := flag.Bool("dark", false, "start with dark dice")
 	simple := flag.Bool("s", false, "plain text, for slow or old terminals")
 	flag.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	flag.Parse()
@@ -53,7 +55,7 @@ func main() {
 		lines(pool)
 		return
 	}
-	if err := table(pool); err != nil {
+	if err := table(pool, *dark); err != nil {
 		fmt.Fprintln(os.Stderr, "gdice:", err)
 		os.Exit(1)
 	}
@@ -79,7 +81,7 @@ func size() (cols, rows int) {
 	return cols, rows
 }
 
-func table(pool roll.Pool) error {
+func table(pool roll.Pool, dark bool) error {
 	saved, err := stty("-g")
 	if err != nil {
 		return fmt.Errorf("can't set up the terminal: %w", err)
@@ -113,7 +115,7 @@ func table(pool roll.Pool) error {
 
 	begin := time.Now()
 	now := func() float64 { return time.Since(begin).Seconds() }
-	s := &scene.Scene{}
+	s := &scene.Scene{Dark: dark}
 	fit := func() {
 		c, r := size()
 		s.Resize(c, r-1, 2, 0, 0) // the last line is for words
@@ -157,6 +159,9 @@ func table(pool roll.Pool) error {
 			case k == 'k':
 				keep = map[int]int{0: 1, 1: -1, -1: 0}[keep]
 				pool.SetKeep(keep)
+			case k == 'd':
+				s.Dark = !s.Dark
+				change = false
 			case k == 'c':
 				pool = roll.Pool{}
 			case k == 127 || k == 8:
@@ -178,7 +183,7 @@ func table(pool roll.Pool) error {
 		if s.Moving() {
 			line = "the dice are cast..."
 		} else if line == "" {
-			line = "space rolls, 1-7 add dice, + - k c change them, q leaves"
+			line = "space rolls, 1-7 add dice, + - k c d change them, q leaves"
 		}
 		draw(out, s, pool.String(), line)
 		if err := out.Flush(); err != nil {

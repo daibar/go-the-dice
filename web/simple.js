@@ -3,13 +3,14 @@
 // It reads and writes the same saved state as the rich view (app.js):
 //   go-the-dice:pool   notation, as internal/roll writes it
 //   go-the-dice:keep   0 all, 1 highest, -1 lowest
+//   go-the-dice:dice   "light" or "dark"
 //   go-the-dice:past   [{pool, total, omen, text}], newest first, at most 50
 //   go-the-dice:sound  used by the rich view, left alone here
 //   go-the-dice:view   "rich" or "simple": the one to open next time
 (function () {
   'use strict';
   var KINDS = [4, 6, 8, 10, 12, 20, 100], MAX = 20, MAXMOD = 999;
-  var count = {}, mod = 0, keep = 0, past = [], busy = false;
+  var count = {}, mod = 0, keep = 0, past = [], busy = false, dark = false, shown = [];
   function $(id) { return document.getElementById(id); }
   function get(k, or) { try { var v = JSON.parse(localStorage.getItem('go-the-dice:' + k)); return v === null ? or : v; } catch (e) { return or; } }
   function set(k, v) { try { localStorage.setItem('go-the-dice:' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
@@ -74,14 +75,15 @@
   function picture(sides, face) { return SHAPES[sides].join('\n').replace('###', centre(face, 3)); }
   function moon(total) {
     return ['  .        _.-----._        .   ', '     *   .\'         \'.   .      ', '        /' + centre(total, 13) + '\\       +',
-      ' /\\     \\             /   /\\    ', '/  \\ _|_ \'._       _.\'   /  \\ _ ', '|[]|  |  __ \'-----\'  _|_ |[]|| |', '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~'].join('\n');
+      '  .     \\             /    *   ', "         '._       _.'          ", "   /\\  /\\   '-----'   /\\   /\\ /\\", '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~'].join('\n');
   }
   function showDice(dice) {
     var box = $('dice'), i, p;
+    shown = dice;
     box.innerHTML = '';
     for (i = 0; i < dice.length; i++) {
       p = document.createElement('pre');
-      p.className = dice[i].out ? 'out' : dice[i].value === dice[i].sides ? 'best' : '';
+      p.className = (dark ? 'dark' : 'light') + (dice[i].out ? ' out' : '');
       p.appendChild(document.createTextNode(picture(dice[i].sides, dice[i].value)));
       box.appendChild(p);
     }
@@ -108,6 +110,7 @@
     });
     if (!size()) box.textContent = 'tap dice to add them';
     $('mod').textContent = (mod < 0 ? '' : '+') + mod;
+    $('colour').textContent = dark ? 'dark dice' : 'light dice';
     $('keep').textContent = keep > 0 ? 'keep high' : keep < 0 ? 'keep low' : 'keep all';
     all = document.getElementsByTagName('button');
     for (i = 0; i < all.length; i++) all[i].disabled = busy;
@@ -142,6 +145,7 @@
 
   read(get('pool', '') || '1d20');
   keep = get('keep', 0); if (keep !== 1 && keep !== -1) keep = 0;
+  dark = get('dice', 'light') === 'dark';
   past = get('past', []); if (!Array.isArray(past)) past = [];
   set('view', 'simple');
   KINDS.forEach(function (k) {
@@ -151,6 +155,7 @@
   $('less').onclick = function () { mod = Math.max(-MAXMOD, mod - 1); changed(); };
   $('more').onclick = function () { mod = Math.min(MAXMOD, mod + 1); changed(); };
   $('keep').onclick = function () { keep = keep === 0 ? 1 : keep === 1 ? -1 : 0; changed(); };
+  $('colour').onclick = function () { dark = !dark; set('dice', dark ? 'dark' : 'light'); showDice(shown); show(); };
   $('roll').onclick = roll;
   $('rich').onclick = function () { set('view', 'rich'); };
   $('forget').onclick = function () { past = []; set('past', past); list(); };

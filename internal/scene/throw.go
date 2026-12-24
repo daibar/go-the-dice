@@ -9,7 +9,7 @@ import (
 
 // die is one body on the table. The result is known before it is thrown: the
 // throw is worked out backwards from the final resting pose, so the die rolls
-// along the cloth and tips onto exactly the face that was drawn.
+// along the table and tips onto exactly the face that was drawn.
 type die struct {
 	kind   int // key into solids
 	sides  int // what it counts as (a d100 is two bodies)
@@ -110,24 +110,6 @@ func (d *die) place(t float64) float64 {
 		d.n = append(d.n, d.m.apply(f.n))
 	}
 	return hard
-}
-
-func tint(sides int) vec {
-	switch sides {
-	case 4:
-		return vec{0.30, 0.74, 0.62} // verdigris
-	case 6:
-		return vec{0.86, 0.80, 0.66} // bone
-	case 8:
-		return vec{0.62, 0.48, 0.90} // amethyst
-	case 10:
-		return vec{0.42, 0.64, 0.92} // ice
-	case 12:
-		return vec{0.92, 0.60, 0.26} // amber
-	case 20:
-		return vec{0.52, 0.86, 0.46} // green moon
-	}
-	return vec{0.66, 0.70, 0.78} // pewter
 }
 
 // bodies turns results into dice: one each, but two for a d100.

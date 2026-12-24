@@ -42,6 +42,7 @@ func main() {
 			}
 			return out
 		},
+		"dark":  func(a []js.Value) any { s.Dark = a[0].Bool(); return nil },
 		"still": func(a []js.Value) any { s.Still = a[0].Bool(); return nil },
 		// set(notation) replaces the pool; false if it can't be read
 		"set": func(a []js.Value) any {

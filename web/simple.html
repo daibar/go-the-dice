@@ -8,10 +8,10 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 body{margin:0 auto;max-width:480px;padding:8px 10px 16px;background:#05060b;color:#ece4d4;font:15px/1.35 "DejaVu Sans Mono",Menlo,Consolas,"Courier New",monospace}
-pre{font:inherit;line-height:1.15;margin:4px 0;text-align:center;overflow:hidden;color:#a9e6bb}
+pre{font:inherit;line-height:1.15;margin:4px 0;text-align:center;overflow:hidden;color:#c9d6d0}
 #moon.high{color:#d3ad55}#moon.low{color:#e0525c}
 #dice{color:#ece4d4;text-align:center;min-height:76px}
-#dice pre{display:inline-block;margin:3px 5px}#dice .out{color:#77737f}#dice .best{color:#ffd772}
+#dice pre{display:inline-block;margin:3px 5px;padding:3px 6px}#dice .light{background:#d9d5ca;color:#101116}#dice .dark{background:#20222a;color:#ece4d4}#dice .out{opacity:.4}
 #say{text-align:center;color:#a59eb2;margin:6px 0;min-height:21px;word-wrap:break-word}
 button,a{font:inherit;color:#ece4d4;background:#0b0d14;border:1px solid #57492a;min-height:44px;padding:0 10px;margin:2px 0}
 button:disabled{color:#77737f}
@@ -20,8 +20,8 @@ a{display:inline-block;line-height:42px;min-height:42px;text-decoration:none}
 #pool{text-align:center;color:#a59eb2;min-height:50px}#pool button{color:#d3ad55}
 .row{display:flex}.row>*{flex:1 1 0;margin:2px;padding:0 2px;text-align:center}
 #mod{line-height:44px}
-#roll{width:100%;min-height:56px;font-weight:bold;font-size:19px;color:#0a0d0c;background:#a9e6bb}
-#roll:disabled{background:#17382a;color:#a9e6bb}
+#roll{width:100%;min-height:56px;font-weight:bold;font-size:19px;color:#0a0d0c;background:#d5ded9}
+#roll:disabled{background:#262b2a;color:#c9d6d0}
 #past{padding:0;list-style:none;color:#a59eb2;font-size:13px}#past li{padding:6px 0;border-top:1px solid #2a2418;word-wrap:break-word}#past b{color:#ece4d4}
 </style>
 </head>
@@ -31,7 +31,7 @@ a{display:inline-block;line-height:42px;min-height:42px;text-decoration:none}
 <p id="say" role="status" aria-live="polite"></p>
 <div id="pool"></div>
 <div id="add" class="row"></div>
-<div class="row"><button id="clear">clear</button><button id="less" aria-label="modifier down">-</button><span id="mod">+0</span><button id="more" aria-label="modifier up">+</button><button id="keep">keep all</button></div>
+<div class="row"><button id="clear">clear</button><button id="less" aria-label="modifier down">-</button><span id="mod">+0</span><button id="more" aria-label="modifier up">+</button><button id="keep">keep all</button><button id="colour">light dice</button></div>
 <button id="roll">ROLL</button>
 <div class="row"><a href="index.html" id="rich">rich view</a><button id="forget">forget rolls</button></div>
 <ul id="past" aria-label="Past rolls"></ul>

@@ -19,17 +19,82 @@ func (s *Scene) kinds(p roll.Pool) []*die {
 	return bodies(dice)
 }
 
-// Lay sets the pool out on the cloth, ready to be thrown. The dice fall into
-// place; no result is shown.
+// Lay sets the pool out on the table, ready to be thrown; no result is shown.
+// Dice that are there already stay where they are. Only new ones are put
+// down, wherever there is most room.
 func (s *Scene) Lay(p roll.Pool, now float64) {
-	s.dice, s.stale, s.held = s.kinds(p), true, nil
-	arrange(s.dice, s.bx-0.45, s.by-0.45, false)
-	for i, d := range s.dice {
+	type like struct {
+		kind, sides int
+		dark        bool
+	}
+	have := map[like][]*die{}
+	for _, d := range s.dice {
+		k := like{d.kind, d.sides, d.dark}
+		have[k] = append(have[k], d)
+	}
+	var next, fresh []*die
+	for _, d := range s.kinds(p) {
+		k := like{d.kind, d.sides, d.dark}
+		if old := have[k]; len(old) > 0 {
+			next, have[k] = append(next, old[0]), old[1:]
+		} else {
+			next, fresh = append(next, d), append(fresh, d)
+		}
+	}
+	bx, by := s.bx-0.45, s.by-0.45
+	if len(fresh) == len(next) {
+		arrange(next, bx, by, false)
+	} else {
+		size, _ := share(len(next), bx, by)
+		for _, d := range next {
+			if d.want == 0 {
+				continue
+			}
+			size = math.Min(size, d.want) // never grow: that would shove the others
+		}
+		var down []*die
+		for _, d := range next {
+			if d.want > 0 {
+				d.want = size
+				down = append(down, d)
+			}
+		}
+		for _, d := range fresh {
+			d.r, d.want = size, size
+			d.spot = room(down, size, bx, by)
+			down = append(down, d)
+		}
+	}
+	for i, d := range fresh {
 		d.drop, d.start = true, now+float64(i)*0.02
 		d.axis, d.dir = vec{1, 0, 0}, vec{}
 	}
+	s.dice, s.stale, s.held = next, true, nil
+	if len(fresh) > 0 {
+		s.part()
+	}
 	s.total, s.omen, s.shown, s.final, s.moving = "", 0, -1, now, false
 	s.Labels = nil
+}
+
+// room finds a free place for one more die: as near the middle as it can be
+// without crowding the others, or else the widest gap there is.
+func room(down []*die, r, bx, by float64) vec {
+	best, at := math.Inf(-1), vec{}
+	x, y := math.Max(0, bx-r), math.Max(0, by-r)
+	for i := -16; i <= 16; i++ {
+		for j := -16; j <= 16; j++ {
+			p := vec{x * float64(i) / 16, y * float64(j) / 16, 0}
+			gap := 2.1 * r
+			for _, d := range down {
+				gap = math.Min(gap, d.spot.sub(p).len())
+			}
+			if v := gap - 0.01*r*p.len(); v > best {
+				best, at = v, p
+			}
+		}
+	}
+	return at
 }
 
 // Throw plays a result out on the table. (dx, dy) is the direction of the
@@ -51,13 +116,17 @@ func (s *Scene) Throw(r roll.Result, now, dx, dy float64) {
 	}
 }
 
-// refit puts the dice back on the cloth after the screen changed shape.
-func (s *Scene) refit() {
+// refit keeps the dice in their places after the table changed shape.
+func (s *Scene) refit(bx, by float64) {
 	s.held = nil
-	arrange(s.dice, s.bx-0.45, s.by-0.45, false)
+	size, _ := share(len(s.dice), s.bx-0.45, s.by-0.45)
 	for _, d := range s.dice {
+		d.want = math.Min(size, d.want*math.Min(s.bx/bx, s.by/by))
+		d.r = d.want
+		d.spot = s.keepOn(d, vec{d.spot[0] * s.bx / bx, d.spot[1] * s.by / by, 0})
 		d.settle, d.lift = false, 0 // so it is placed again
 	}
+	s.part()
 }
 
 // Moving is true from the throw until the total is shown.

@@ -15,7 +15,8 @@ type die struct {
 	sides  int // what it counts as (a d100 is two bodies)
 	s      *solid
 	r      float64
-	spot   vec // resting place on the table (z = 0)
+	want   float64 // the size it is changing to
+	spot   vec     // resting place on the table (z = 0)
 	rest   mat
 	dir    vec // travel direction
 	axis   vec // what it rolls about
@@ -155,21 +156,26 @@ func itoa(n int) string {
 	return itoa(n/10) + string(rune('0'+n%10))
 }
 
-// arrange shares the cloth out among the dice: rows of equal places, with the
-// dice as large as the places allow and a little off centre. Returns the size.
-func arrange(ds []*die, bx, by float64, loose bool) {
-	n := len(ds)
-	if n == 0 {
-		return
-	}
-	best, rows := 0.0, 1
+// share is how large each of n dice can be, and in how many rows they fit.
+func share(n int, bx, by float64) (r float64, rows int) {
+	best := 0.0
 	for k := 1; k <= n; k++ {
 		per := (n + k - 1) / k
 		if size := math.Min(bx/float64(per), by/float64(k)); size > best {
 			best, rows = size, k
 		}
 	}
-	r := math.Min(best*0.86, math.Min(bx, by)*0.52)
+	return math.Min(best*0.86, math.Min(bx, by)*0.52), rows
+}
+
+// arrange shares the cloth out among the dice: rows of equal places, with the
+// dice as large as the places allow and a little off centre.
+func arrange(ds []*die, bx, by float64, loose bool) {
+	n := len(ds)
+	if n == 0 {
+		return
+	}
+	r, rows := share(n, bx, by)
 	i := 0
 	for k := 0; k < rows; k++ {
 		in := n / rows
@@ -179,7 +185,7 @@ func arrange(ds []*die, bx, by float64, loose bool) {
 		for j := 0; j < in; j++ {
 			d := ds[i]
 			i++
-			d.r = r
+			d.r, d.want = r, r
 			cw, ch := bx/float64(in), by/float64(rows)
 			d.spot = vec{-bx + cw*float64(2*j+1), by - ch*float64(2*k+1), 0}
 			if loose {

@@ -124,6 +124,7 @@ func clamp(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }
 func (s *Scene) Resize(cols, rows int, aspect float64, right, low int) {
 	cols, rows = max(cols, 24), max(rows, 14)
 	right, low = min(right, cols/2), min(low, rows/2)
+	oldX, oldY := s.bx, s.by
 	s.Cols, s.Rows, s.asp, s.right, s.low = cols, rows, aspect, right, low
 	s.Cells = make([]byte, cols*rows*4)
 	s.depth = make([]float64, cols*rows)
@@ -153,7 +154,7 @@ func (s *Scene) Resize(cols, rows int, aspect float64, right, low int) {
 	s.mx, s.my = s.cx, math.Max(s.mr+aspect, float64(s.hor)*aspect*0.47)
 	s.paint()
 	if len(s.dice) > 0 {
-		s.refit()
+		s.refit(oldX, oldY)
 	}
 }
 

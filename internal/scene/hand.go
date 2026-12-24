@@ -59,13 +59,13 @@ func (s *Scene) Drag(col, row float64) {
 // Drop lets go.
 func (s *Scene) Drop() { s.held = nil }
 
-// Loose is true while a die is in the hand or falling from it.
+// Loose is true while a die is in the hand, falling from it, or changing size.
 func (s *Scene) Loose() bool {
 	if s.held != nil {
 		return true
 	}
 	for _, d := range s.dice {
-		if d.lift > 0 {
+		if d.lift > 0 || d.settle && d.r != d.want {
 			return true
 		}
 	}
@@ -85,7 +85,7 @@ func (s *Scene) part() {
 		for i, a := range s.dice {
 			for _, b := range s.dice[:i] {
 				gap := b.spot.sub(a.spot)
-				l, want := gap.len(), (a.r+b.r)*0.84
+				l, want := gap.len(), (a.want+b.want)*0.84
 				if l >= want-1e-3 {
 					continue
 				}
@@ -135,6 +135,9 @@ func (s *Scene) carry(dt float64) (hits []float64) {
 					d.fall = 0
 				}
 			}
+		}
+		if d.r += (d.want - d.r) * math.Min(1, dt*12); math.Abs(d.r-d.want) < 0.005 {
+			d.r = d.want
 		}
 		// it swings behind the hand, and is flat again when it lands
 		d.lean = d.lean.mul(math.Exp(-dt * 9))

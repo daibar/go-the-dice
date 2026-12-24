@@ -31,12 +31,14 @@
 <section id="past" hidden aria-label="Past rolls"><ol id="rolls"></ol><button id="forget">forget them all</button></section>
 <main id="hand">
   <div id="pool" aria-label="Dice to roll"></div>
-  <div id="dice" role="group" aria-label="Add a die"></div>
+  <div id="dice">
+    <div id="light" role="group" aria-label="Add a light die"></div>
+    <div id="dark" role="group" aria-label="Add a dark die"></div>
+  </div>
   <div id="tune">
     <button id="clear">clear</button>
     <span id="mods"><button id="less" aria-label="modifier down">&minus;</button><output id="mod">+0</output><button id="more" aria-label="modifier up">+</button></span>
     <button id="keep">keep all</button>
-    <button id="colour">light dice</button>
   </div>
   <button id="roll" disabled>loading&hellip;</button>
 </main>

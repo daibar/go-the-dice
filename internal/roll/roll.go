@@ -19,10 +19,11 @@ const (
 	MaxMod  = 999 // and at most this much added or taken away
 )
 
-// Group is some dice of one kind. Keep > 0 counts only the highest Keep of
+// Group is some dice of one kind and colour. Keep > 0 counts only the highest Keep of
 // them, Keep < 0 only the lowest, and 0 counts them all.
 type Group struct {
 	Sides, N, Keep int
+	Dark           bool
 }
 
 // Pool is everything thrown at once, plus a flat modifier.
@@ -34,6 +35,7 @@ type Pool struct {
 // Die is one result. Dropped dice were rolled but do not count.
 type Die struct {
 	Sides, Value int
+	Dark         bool
 	Dropped      bool
 }
 
@@ -63,26 +65,34 @@ func (p Pool) Count() int {
 }
 
 // Add puts one more die in the pool and reports whether there was room.
-func (p *Pool) Add(sides int) bool {
+func (p *Pool) Add(sides int, dark bool) bool {
 	if !known(sides) || p.Count() >= MaxDice {
 		return false
 	}
 	for i := range p.Groups {
-		if p.Groups[i].Sides == sides {
+		if p.Groups[i].Sides == sides && p.Groups[i].Dark == dark {
 			p.Groups[i].N++
 			return true
 		}
 	}
-	p.Groups = append(p.Groups, Group{Sides: sides, N: 1})
-	sort.Slice(p.Groups, func(a, b int) bool { return p.Groups[a].Sides < p.Groups[b].Sides })
+	p.Groups = append(p.Groups, Group{Sides: sides, N: 1, Dark: dark})
+	p.sort()
 	return true
 }
 
-// Remove takes one die of a kind back out.
-func (p *Pool) Remove(sides int) bool {
+// sort lists small dice first, and light ones before dark ones of the same kind.
+func (p *Pool) sort() {
+	sort.Slice(p.Groups, func(a, b int) bool {
+		x, y := p.Groups[a], p.Groups[b]
+		return x.Sides < y.Sides || x.Sides == y.Sides && !x.Dark && y.Dark
+	})
+}
+
+// Remove takes one die of a kind and colour back out.
+func (p *Pool) Remove(sides int, dark bool) bool {
 	for i := range p.Groups {
 		g := &p.Groups[i]
-		if g.Sides != sides {
+		if g.Sides != sides || g.Dark != dark {
 			continue
 		}
 		g.N--
@@ -105,7 +115,7 @@ func (p *Pool) AddMod(d int) {
 	p.Mod = max(-MaxMod, min(MaxMod, p.Mod+d))
 }
 
-// SetKeep applies one keep rule to every kind of die in the pool.
+// SetKeep applies one keep rule to every group in the pool.
 func (p *Pool) SetKeep(k int) {
 	for i := range p.Groups {
 		p.Groups[i].Keep = max(-p.Groups[i].N, min(p.Groups[i].N, k))
@@ -137,10 +147,14 @@ func (g Group) String() string {
 	} else if g.Keep < 0 {
 		s += "kl" + strconv.Itoa(-g.Keep)
 	}
+	if g.Dark {
+		s += "dark"
+	}
 	return s
 }
 
 // Parse reads notation such as "2d6+3", "d20", "4d6kh3", "2d20kl1-1" or "d%".
+// Dice are light unless they end in "dark": "2d6+1d6dark", "2d20kh1dark".
 func Parse(s string) (Pool, error) {
 	var p Pool
 	s = strings.ToLower(strings.Join(strings.Fields(s), ""))
@@ -176,8 +190,15 @@ func Parse(s string) (Pool, error) {
 }
 
 func (p *Pool) term(t string, sign int) error {
+	t, dark := strings.CutSuffix(t, "dark")
+	if !dark {
+		t = strings.TrimSuffix(t, "light")
+	}
 	n, rest, isDice := strings.Cut(t, "d")
 	if !isDice {
+		if dark {
+			return errors.New("only dice can be dark")
+		}
 		v, err := number(t)
 		if err != nil {
 			return err
@@ -188,7 +209,7 @@ func (p *Pool) term(t string, sign int) error {
 	if sign < 0 {
 		return fmt.Errorf("dice can't be taken away: -%s", t)
 	}
-	g := Group{N: 1}
+	g := Group{N: 1, Dark: dark}
 	var err error
 	if n != "" {
 		if g.N, err = number(n); err != nil {
@@ -225,7 +246,7 @@ func (p *Pool) term(t string, sign int) error {
 		g.Keep = dir * k
 	}
 	for i := range p.Groups {
-		if have := &p.Groups[i]; have.Sides == g.Sides {
+		if have := &p.Groups[i]; have.Sides == g.Sides && have.Dark == g.Dark {
 			if have.Keep != g.Keep {
 				return fmt.Errorf("two different keep rules for d%d", g.Sides)
 			}
@@ -237,7 +258,7 @@ func (p *Pool) term(t string, sign int) error {
 		}
 	}
 	p.Groups = append(p.Groups, g)
-	sort.Slice(p.Groups, func(a, b int) bool { return p.Groups[a].Sides < p.Groups[b].Sides })
+	p.sort()
 	return nil
 }
 
@@ -276,7 +297,7 @@ func (p Pool) rollWith(draw func(int) int) Result {
 	for _, g := range p.Groups {
 		first := len(r.Dice)
 		for i := 0; i < g.N; i++ {
-			r.Dice = append(r.Dice, Die{Sides: g.Sides, Value: draw(g.Sides)})
+			r.Dice = append(r.Dice, Die{Sides: g.Sides, Value: draw(g.Sides), Dark: g.Dark})
 		}
 		if g.Keep != 0 {
 			dice := r.Dice[first:]
@@ -319,15 +340,18 @@ func (r Result) Omen() int {
 	return hi - lo
 }
 
-// String spells the roll out: "d6 4, d6 (2), +3 = 7", dropped dice in brackets.
+// String spells the roll out: "d6 4, dark d6 (2), +3 = 7", dropped dice in brackets.
 func (r Result) String() string {
 	parts := make([]string, 0, len(r.Dice)+1)
 	for _, d := range r.Dice {
+		s := fmt.Sprintf("d%d %d", d.Sides, d.Value)
 		if d.Dropped {
-			parts = append(parts, fmt.Sprintf("d%d (%d)", d.Sides, d.Value))
-		} else {
-			parts = append(parts, fmt.Sprintf("d%d %d", d.Sides, d.Value))
+			s = fmt.Sprintf("d%d (%d)", d.Sides, d.Value)
 		}
+		if d.Dark {
+			s = "dark " + s
+		}
+		parts = append(parts, s)
 	}
 	if r.Mod != 0 {
 		parts = append(parts, fmt.Sprintf("%+d", r.Mod))

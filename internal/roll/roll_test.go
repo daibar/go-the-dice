@@ -6,6 +6,7 @@ func TestNotationRoundTrip(t *testing.T) {
 	for in, want := range map[string]string{
 		"d20": "1d20", "2d6+3": "2d6+3", " 4D6 kh3 ": "4d6kh3", "2d20kl1-1": "2d20kl1-1", "2d20k": "2d20kh1",
 		"d%": "1d100", "d20+2d4": "2d4+1d20", "d6+d6": "2d6", "3+d8-5": "1d8-2", "7": "7",
+		"d6 dark + 2d6": "2d6+1d6dark", "2d20kh1dark+d20light-1": "1d20+2d20kh1dark-1", "d%dark": "1d100dark",
 	} {
 		p, err := Parse(in)
 		if err != nil || p.String() != want {
@@ -20,7 +21,7 @@ func TestNotationRoundTrip(t *testing.T) {
 
 func TestBadNotation(t *testing.T) {
 	for _, in := range []string{"", "d", "d7", "0d6", "21d6", "-d6", "2d6+", "+", "--3", "4d6kh5", "4d6kh0", "x", "d6+x",
-		"99999", "999+999", "2d6kh1+d6", "2d6kh1+2d6kh1"} {
+		"99999", "999+999", "2d6kh1+d6", "2d6kh1+2d6kh1", "3dark", "dark"} {
 		if p, err := Parse(in); err == nil {
 			t.Errorf("Parse(%q) = %q, want an error", in, p)
 		}
@@ -61,15 +62,15 @@ func TestOmenIgnoresDropped(t *testing.T) {
 func TestPoolLimits(t *testing.T) {
 	var p Pool
 	for i := 0; i < MaxDice; i++ {
-		if !p.Add(6) {
+		if !p.Add(6, i%2 == 0) {
 			t.Fatal("no room too early")
 		}
 	}
-	if p.Add(20) || p.Add(7) {
+	if p.Add(20, false) || p.Add(7, true) {
 		t.Error("added a die that should be refused")
 	}
 	p.SetKeep(-1)
-	for p.Remove(6) {
+	for p.Remove(6, true) || p.Remove(6, false) {
 	}
 	if len(p.Groups) != 0 {
 		t.Error("groups left over")
@@ -77,6 +78,14 @@ func TestPoolLimits(t *testing.T) {
 	p.AddMod(5000)
 	if p.Mod != MaxMod {
 		t.Error("modifier not bounded")
+	}
+}
+
+func TestColoursKeepApart(t *testing.T) {
+	p, _ := Parse("2d6kh1+2d6kh1dark")
+	r := p.rollWith(fixed(6, 5, 2, 3))
+	if want := "d6 6, d6 (5), dark d6 (2), dark d6 3 = 9"; r.String() != want {
+		t.Errorf("%q, want %q", r, want)
 	}
 }
 

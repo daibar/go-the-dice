@@ -145,10 +145,12 @@
     const labels = go.labels(), key = JSON.stringify(labels);
     if (key === marked) return;
     marked = key;
-    const dpr = canvas.width / innerWidth, size = Math.round(15 * dpr);
+    const dpr = canvas.width / innerWidth;
     mctx.clearRect(0, 0, marks.width, marks.height);
-    mctx.font = '700 ' + size + 'px ' + MONO; mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
+    mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
     for (const l of labels) {
+      const size = Math.round((l.total ? 30 : 15) * dpr);
+      mctx.font = '700 ' + size + 'px ' + MONO;
       const x = l.c * cw, y = l.r * ch, w = mctx.measureText(l.text).width + size * 0.6;
       mctx.fillStyle = 'rgba(5,6,11,.82)'; mctx.fillRect(x - w / 2, y - size * 0.62, w, size * 1.24);
       mctx.fillStyle = l.out ? '#8d8896' : l.best ? '#ffd772' : '#f4eddd';
@@ -233,23 +235,23 @@
 
   // --- buttons ------------------------------------------------------------------------------------
   const keeps = [[0, 'keep all'], [1, 'keep high'], [-1, 'keep low']];
-  let keep = 0, dark = store.get('dice', 'light') === 'dark';
+  let keep = 0;
   function show() {
     const p = go.pool(), box = $('pool');
     box.replaceChildren();
     for (const g of p.groups) {
       const b = document.createElement('button'), x = document.createElement('i');
-      b.textContent = g.text; x.textContent = '×'; b.append(x);
-      b.setAttribute('aria-label', `${g.text}: take one d${g.sides} away`);
-      b.onclick = () => { go.remove(g.sides); changed(); };
+      const name = g.text.replace('dark', '');
+      b.className = g.dark ? 'dark' : 'light'; b.textContent = name; x.textContent = '×'; b.append(x);
+      b.setAttribute('aria-label', `${g.dark ? 'dark' : 'light'} ${name}: take one away`);
+      b.onclick = () => { go.remove(g.sides, g.dark); changed(); };
       box.append(b);
     }
     if (!p.groups.length) box.textContent = 'tap dice to lay them on the table';
     $('mod').textContent = (p.mod < 0 ? '−' : '+') + Math.abs(p.mod);
-    $('colour').textContent = dark ? 'dark dice' : 'light dice';
     $('keep').textContent = keeps.find((k) => k[0] === keep)[1];
     const total = p.groups.reduce((n, g) => n + g.n, 0);
-    for (const b of $('dice').children) b.disabled = total >= 20 || busy;
+    for (const b of $('dice').querySelectorAll('button')) b.disabled = total >= 20 || busy;
     for (const b of document.querySelectorAll('#tune button,#pool button')) b.disabled = busy;
     $('roll').disabled = busy || !p.groups.length;
     $('roll').textContent = busy ? 'the dice are cast…' : 'ROLL';
@@ -272,18 +274,17 @@
     $('forget').hidden = !past.length;
   }
   function wire() {
-    for (const n of KINDS) {
+    for (const dark of [false, true]) for (const n of KINDS) {
       const b = document.createElement('button');
       b.textContent = n === 100 ? 'd%' : 'd' + n;
-      b.setAttribute('aria-label', `add a d${n}`);
-      b.onclick = () => { wake(); if (go.add(n)) changed(); };
-      $('dice').append(b);
+      b.setAttribute('aria-label', `add a ${dark ? 'dark' : 'light'} d${n}`);
+      b.onclick = () => { wake(); if (go.add(n, dark)) changed(); };
+      $(dark ? 'dark' : 'light').append(b);
     }
     $('clear').onclick = () => { go.clear(); keep = 0; changed(); };
     $('less').onclick = () => { go.mod(-1); changed(); };
     $('more').onclick = () => { go.mod(1); changed(); };
     $('keep').onclick = () => { keep = keep === 0 ? 1 : keep === 1 ? -1 : 0; changed(); };
-    $('colour').onclick = () => { dark = !dark; store.set('dice', dark ? 'dark' : 'light'); go.dark(dark); frameAt = 0; show(); };
     $('roll').onclick = () => roll();
     $('log').onclick = () => { const p = $('past'); p.hidden = !p.hidden; $('log').setAttribute('aria-expanded', !p.hidden); if (!p.hidden) list(); };
     $('forget').onclick = () => { past = []; store.set('past', past); list(); };
@@ -313,7 +314,7 @@
 
   window.diceReady = (api) => {
     go = api;
-    go.still(calm.matches); go.dark(dark);
+    go.still(calm.matches);
     calm.addEventListener('change', () => go.still(calm.matches));
     wire();
     if (!go.set(store.get('pool', '') || '1d20')) go.set('1d20');

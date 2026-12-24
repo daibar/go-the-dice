@@ -65,6 +65,7 @@ type Label struct {
 	Text     string
 	Dropped  bool
 	Best     bool // the highest number its die has
+	Total    bool // the sum, when the moon is too small to have it cut in
 }
 
 // Scene is one table under one moon.
@@ -94,7 +95,6 @@ type Scene struct {
 	moving bool
 	stale  bool // the dice moved, so the shadows did too
 	now    float64
-	Dark   bool // dark dice with light numbers, or light dice with dark ones
 	Still  bool // no tumbling: for people who asked for less motion
 }
 

@@ -9,11 +9,11 @@ It runs in a phone browser and in a terminal, from the same Go code.
 
 Tap dice to put them on the table, then **ROLL**, tap the table, or swipe to throw them that way.
 
-- `d4` `d6` `d8` `d10` `d12` `d20` `d%`: add a die, up to 20. Tap a group such as `2d6 ×` to take one back.
+- `d4` `d6` `d8` `d10` `d12` `d20` `d%`: add a die, light from the top row or dark from the bottom one,
+  up to 20 in any mix. Tap a group such as `2d6 ×` to take one back.
 - `−` / `+`: a modifier.
 - `keep all` / `keep high` / `keep low`: count every die, or only the highest or lowest of each kind
-  (`2d20` with `keep high` is advantage).
-- `light dice` / `dark dice`: the colour of the dice.
+  and colour (`2d20` with `keep high` is advantage).
 - `past rolls`: the last 50, kept in this browser only.
 
 A 20 on a d20 turns the moon gold. A 1 turns it to blood.
@@ -27,7 +27,7 @@ Both the page and the terminal program come in two versions. The rich one is the
 simple one is for slow or old devices: small text drawings, no WebAssembly, no canvas and no animation.
 
 In the browser, `simple view` and `rich view` switch between them. They share one saved state (the
-dice and their colour, modifier, keep rule and past rolls), so you can change over at any time. The page opens in the
+dice, light and dark, the modifier, keep rule and past rolls), so you can change over at any time. The page opens in the
 version you used last, and falls back to the simple one if the rich one can't run. The format is
 described at the top of `web/simple.js`; change it in both or not at all.
 
@@ -36,6 +36,7 @@ described at the top of `web/simple.js`; change it in both or not at all.
 ```
 make gdice
 ./gdice 2d6+3        # the table; needs 24-bit colour, and looks best in a big window
+./gdice 2d6+1d6dark  # two light dice and a dark one
 ./gdice -s 2d6+3     # the simple version
 ./gdice -p 4d6kh3    # 4d6kh3: d6 1, d6 6, d6 (1), d6 5 = 12
 ```

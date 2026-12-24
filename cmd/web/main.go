@@ -38,11 +38,10 @@ func main() {
 		"labels": func([]js.Value) any {
 			out := make([]any, len(s.Labels))
 			for i, l := range s.Labels {
-				out[i] = map[string]any{"c": l.Col, "r": l.Row, "text": l.Text, "out": l.Dropped, "best": l.Best}
+				out[i] = map[string]any{"c": l.Col, "r": l.Row, "text": l.Text, "out": l.Dropped, "best": l.Best, "total": l.Total}
 			}
 			return out
 		},
-		"dark":  func(a []js.Value) any { s.Dark = a[0].Bool(); return nil },
 		"still": func(a []js.Value) any { s.Still = a[0].Bool(); return nil },
 		// set(notation) replaces the pool; false if it can't be read
 		"set": func(a []js.Value) any {
@@ -53,8 +52,8 @@ func main() {
 			pool = p
 			return true
 		},
-		"add":    func(a []js.Value) any { return pool.Add(a[0].Int()) },
-		"remove": func(a []js.Value) any { return pool.Remove(a[0].Int()) },
+		"add":    func(a []js.Value) any { return pool.Add(a[0].Int(), a[1].Bool()) },
+		"remove": func(a []js.Value) any { return pool.Remove(a[0].Int(), a[1].Bool()) },
 		"mod":    func(a []js.Value) any { pool.AddMod(a[0].Int()); return nil },
 		"keep":   func(a []js.Value) any { pool.SetKeep(a[0].Int()); return nil },
 		"clear":  func([]js.Value) any { pool = roll.Pool{}; return nil },
@@ -62,7 +61,7 @@ func main() {
 		"pool": func([]js.Value) any {
 			gs := make([]any, len(pool.Groups))
 			for i, g := range pool.Groups {
-				gs[i] = map[string]any{"sides": g.Sides, "n": g.N, "text": g.String()}
+				gs[i] = map[string]any{"sides": g.Sides, "n": g.N, "dark": g.Dark, "text": g.String()}
 			}
 			return map[string]any{"text": pool.String(), "mod": pool.Mod, "groups": gs}
 		},

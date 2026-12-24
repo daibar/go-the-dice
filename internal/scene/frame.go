@@ -13,7 +13,7 @@ func (s *Scene) kinds(p roll.Pool) []*die {
 	var dice []roll.Die
 	for _, g := range p.Groups {
 		for i := 0; i < g.N; i++ {
-			dice = append(dice, roll.Die{Sides: g.Sides, Value: g.Sides})
+			dice = append(dice, roll.Die{Sides: g.Sides, Value: g.Sides, Dark: g.Dark})
 		}
 	}
 	return bodies(dice)
@@ -287,6 +287,16 @@ func (s *Scene) backdrop(t float64) {
 	}
 }
 
+// dot is the size of one dot of the total on the moon, in cells across, or 0
+// if the moon is too small for every dot to get a row of its own.
+func (s *Scene) dot() float64 {
+	d := math.Floor(s.mr * math.Min(1.62/float64(len(s.total)*6-1), 0.17))
+	if d < s.asp {
+		return 0
+	}
+	return d
+}
+
 func (s *Scene) sky(c, r int, g *ground, t float64, moon vec) {
 	x, y := float64(c)+0.5, (float64(r)+0.5)*s.asp
 	dx, dy := (x-s.mx)/s.mr, (y-s.my)/s.mr
@@ -297,12 +307,9 @@ func (s *Scene) sky(c, r int, g *ground, t float64, moon vec) {
 		// the total is cut into the face of the moon
 		n := len(s.total)
 		if s.shown >= 0 && n > 0 {
-			dot := math.Min(1.62/float64(n*6-1), 0.17)
-			if dot*s.mr >= 1 { // whole cells, so the strokes stay even
-				dot = math.Floor(dot*s.mr) / s.mr
-			}
+			dot := s.dot() / s.mr
 			age := s.now - s.shown
-			if inked(s.total, dx/dot, -dy/dot) {
+			if dot > 0 && inked(s.total, dx/dot, -dy/dot) {
 				if g.h < age*2.5 || s.Still {
 					hot := moon.mul(0.5).add(vec{0.75, 0.75, 0.62})
 					s.put(c, r, "@#%&"[int(g.h*3.99)], hot.mul(1.1+0.7*math.Exp(-age*3)))
@@ -427,10 +434,6 @@ func (s *Scene) drawDice() {
 		s.depth[i] = math.Inf(-1)
 	}
 	moon := s.moonColour().mul(0.95)
-	edge := vec{0.03, 0.03, 0.03}
-	if s.Dark {
-		edge = vec{0.46, 0.48, 0.54} // a pale rim, or they would sink into the table
-	}
 	for _, d := range s.dice {
 		x, y := s.project(d.pos)
 		R := d.r*s.unit + 1
@@ -444,7 +447,9 @@ func (s *Scene) drawDice() {
 		d.face = d.face[:0]
 		shade := make([]vec, len(d.n))
 		base := vec{1.25, 1.21, 1.12}
-		if s.Dark {
+		edge := vec{0.03, 0.03, 0.03}
+		if d.dark {
+			edge = vec{0.46, 0.48, 0.54} // a pale rim, or it would sink into the table
 			base = vec{0.20, 0.22, 0.29}
 		}
 		faded := d.out && !s.moving && s.shown >= 0
@@ -515,9 +520,9 @@ func (s *Scene) drawDice() {
 					// only the number on top is bright, so it is the one that is read
 					top := d.n[f][2] > 0.97 || d.kind == 4
 					switch {
-					case !s.Dark && top: // cut dark into a light die
+					case !d.dark && top: // cut dark into a light die
 						s.put(c, r, ' ', vec{})
-					case !s.Dark:
+					case !d.dark:
 						s.put(c, r, '.', shade[f].mul(0.4))
 					case top:
 						s.put(c, r, "@#"[(c+r)&1], vec{0.95, 0.94, 0.88}.mul(1-0.5*float64(b2i(faded))))
@@ -532,7 +537,7 @@ func (s *Scene) drawDice() {
 					continue
 				}
 				v := clamp(math.Sqrt(d.face[f])*1.0+(hash(c-int(x), r-int(y/s.asp))-0.5)*0.10, 0.08, 0.99)
-				if s.Dark {
+				if d.dark {
 					s.put(c, r, " .:;-=+*ox"[int(v*9.99)], shade[f].mul(0.8))
 				} else {
 					s.put(c, r, "-=+*ox%%#&"[int(v*9.99)], shade[f].mul(0.8)) // solid enough for the numbers to show
@@ -595,6 +600,9 @@ func (s *Scene) drawFire(t float64) {
 
 func (s *Scene) label() {
 	s.Labels = s.Labels[:0]
+	if s.shown >= 0 && s.dot() == 0 {
+		s.Labels = append(s.Labels, Label{Col: s.mx, Row: s.my / s.asp, Text: s.total, Total: true})
+	}
 	if s.shown < 0 || len(s.dice) == 1 && s.result.Mod == 0 {
 		return // one die says it all, and so does the moon
 	}

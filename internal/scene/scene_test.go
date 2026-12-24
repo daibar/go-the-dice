@@ -14,7 +14,7 @@ func TestFramesAtEverySize(t *testing.T) {
 		}
 		s := &Scene{}
 		s.Resize(z[0], z[1], asp, z[2], z[3])
-		pool, _ := roll.Parse("d4+2d6+d8+d10+d12+d20+2d100-3")
+		pool, _ := roll.Parse("d4+d6+d6dark+d8+d10+d12dark+d20+d100+d100dark-3")
 		s.Lay(pool, 0)
 		s.Frame(0.1)
 		r := pool.Roll()
@@ -33,7 +33,7 @@ func TestFramesAtEverySize(t *testing.T) {
 		if ends != 1 || s.Moving() || hits < 10 {
 			t.Errorf("%v: %d ends, %d hits", z, ends, hits)
 		}
-		if len(s.Labels) != pool.Count() {
+		if len(s.Labels) != pool.Count()+b2i(s.dot() == 0) {
 			t.Errorf("%v: %d labels for %d dice", z, len(s.Labels), pool.Count())
 		}
 		s.Resize(z[1], z[0], asp, 0, 0) // the phone is turned

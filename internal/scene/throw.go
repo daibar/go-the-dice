@@ -26,6 +26,7 @@ type die struct {
 	drop   bool // appears by falling a little, not thrown
 	value  int  // shown on the label
 	label  string
+	dark   bool // dark with light numbers, or light with dark ones
 	out    bool // does not count
 	hits   int
 	settle bool
@@ -115,16 +116,16 @@ func (d *die) place(t float64) float64 {
 // bodies turns results into dice: one each, but two for a d100.
 func bodies(dice []roll.Die) []*die {
 	var out []*die
-	add := func(kind, sides, face int, label string, dropped bool, rng *rand.Rand) {
+	add := func(kind, sides, face int, label string, d roll.Die, rng *rand.Rand) {
 		s := solids[kind]
 		yaw := (rng.Float64() - 0.5) * 0.7
-		out = append(out, &die{kind: kind, sides: sides, s: s, value: face, label: label, out: dropped,
+		out = append(out, &die{kind: kind, sides: sides, s: s, value: face, label: label, dark: d.Dark, out: d.Dropped,
 			rest: spin(vec{0, 0, 1}, yaw).times(s.rest[face])})
 	}
 	rng := rand.New(rand.NewSource(rand.Int63()))
 	for _, d := range dice {
 		if d.Sides != 100 {
-			add(d.Sides, d.Sides, d.Value, itoa(d.Value), d.Dropped, rng)
+			add(d.Sides, d.Sides, d.Value, itoa(d.Value), d, rng)
 			continue
 		}
 		// the ones die reads 10 for a zero, as a d10 does
@@ -134,8 +135,8 @@ func bodies(dice []roll.Die) []*die {
 			ones = 10
 			tensFace = (d.Value - 10) % 100
 		}
-		add(tens, 100, tensFace, "", d.Dropped, rng)
-		add(10, 100, ones, itoa(d.Value), d.Dropped, rng)
+		add(tens, 100, tensFace, "", d, rng)
+		add(10, 100, ones, itoa(d.Value), d, rng)
 	}
 	return out
 }

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Go the Dice</title>
+<meta name="description" content="A dice roller at night, drawn entirely in text characters.">
+<meta name="theme-color" content="#05060b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="table" aria-hidden="true"></canvas>
+<canvas id="marks" aria-hidden="true"></canvas>
+<p id="say" class="unseen" role="status" aria-live="polite"></p>
+<div id="top">
+  <button id="log" aria-expanded="false" aria-controls="past">past rolls</button>
+  <button id="snd" aria-pressed="true">sound: on</button>
+</div>
+<section id="past" hidden aria-label="Past rolls"><ol id="rolls"></ol><button id="forget">forget them all</button></section>
+<main id="hand">
+  <div id="pool" aria-label="Dice to roll"></div>
+  <div id="dice" role="group" aria-label="Add a die"></div>
+  <div id="tune">
+    <button id="clear">clear</button>
+    <span id="mods"><button id="less" aria-label="modifier down">&minus;</button><output id="mod">+0</output><button id="more" aria-label="modifier up">+</button></span>
+    <button id="keep">keep all</button>
+  </div>
+  <button id="roll" disabled>waking the dead&hellip;</button>
+</main>
+<script src="go.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

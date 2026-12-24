@@ -1,0 +1,52 @@
+# Go the Dice
+
+A dice roller at night. The dice tumble over crimson velvet on a stone altar, by candlelight, in
+front of a graveyard, and the moon shows the total. Everything in the scene is a text character.
+
+It runs in a phone browser and in a terminal, from the same Go code.
+
+## Roll
+
+Tap dice to put them on the altar, then **ROLL**, tap the table, or swipe to throw them that way.
+
+- `d4` `d6` `d8` `d10` `d12` `d20` `d%`: add a die, up to 20. Tap a group such as `2d6 ×` to take one back.
+- `−` / `+`: a modifier.
+- `keep all` / `keep high` / `keep low`: count every die, or only the highest or lowest of each kind
+  (`2d20` with `keep high` is advantage).
+- `past rolls`: the last 50, kept in this browser only.
+
+A 20 on a d20 turns the moon gold. A 1 turns it to blood.
+
+Rolls come from the system's secure random source, with every face equally likely. The result is
+drawn first; the throw is then worked out backwards from the die lying on that face.
+
+## In a terminal
+
+```
+make gdice
+./gdice 2d6+3        # the table; needs 24-bit colour, and looks best in a big window
+./gdice -p 4d6kh3    # 4d6kh3: d6 1, d6 6, d6 (1), d6 5 = 12
+```
+
+`./gdice -h` lists the keys and the notation. `make install` puts it in `~/.local/bin`.
+
+## Build
+
+Needs Go 1.22 or later and nothing else.
+
+```
+make test
+make web      # dist/: static files for any web host
+make serve    # the same, at http://localhost:8000
+```
+
+| Where | What |
+|---|---|
+| `internal/roll` | dice pools, notation, fair results |
+| `internal/scene` | the picture: solids and throws, lights and shadows, a character for every cell |
+| `cmd/web`, `web/` | WebAssembly entry point, and the page: buttons, sound, glyph drawing |
+| `cmd/gdice` | the terminal version |
+
+The dice are true solids, traced cell by cell against their faces. They cast shadows from the moon and
+from each candle. Edges become `/ - \ |`, surfaces keep a texture of their own, and light decides how
+dense and how bright the characters are.

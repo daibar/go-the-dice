@@ -187,9 +187,9 @@ func build(kind int, half []vec) *solid {
 		w := float64(len(text)*6 - 1)
 		fit := 1.0
 		if kind == 6 {
-			fit = 0.8 // a cube has room to spare
+			fit = 0.72 // a cube has room to spare
 		}
-		f.decals = []decal{{text, mid, up.cross(n), up, fit * 1.85 * room / math.Hypot(w, 7)}}
+		f.decals = []decal{{text, mid, up.cross(n), up, fit * 2.1 * room / math.Hypot(w, 7)}}
 		s.faces = append(s.faces, f)
 		s.rest[value] = mat{up.cross(n), up, n}
 	}

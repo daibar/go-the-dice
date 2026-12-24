@@ -33,8 +33,12 @@ type die struct {
 	// this frame
 	pos  vec
 	m    mat
-	n    []vec // face normals in the world
-	face []float64
+	inv  mat
+	n    []vec     // face normals in the world
+	face []float64 // how bright each face is
+
+	view  []slope // for tracing: the faces as seen on screen
+	front []bool  // and whether each looks this way
 }
 
 const (

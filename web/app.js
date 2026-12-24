@@ -173,9 +173,11 @@
 
   // --- sound: all made on the spot ----------------------------------------------------------------
   let ac = null, out = null, noise = null;
-  function wake() {
+  const quiet = () => { /* no sound, then */ };
+  function wake() { try { rouse(); } catch { ac = null; } }
+  function rouse() {
     if (!sound) return;
-    if (ac) { if (ac.state !== 'running') ac.resume(); return; }
+    if (ac) { if (ac.state !== 'running') ac.resume().catch(quiet); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ac = new AC(); out = ac.createGain(); out.gain.value = 0.8; out.connect(ac.destination);
@@ -289,48 +291,69 @@
     $('log').onclick = () => { const p = $('past'); p.hidden = !p.hidden; $('log').setAttribute('aria-expanded', !p.hidden); if (!p.hidden) list(); };
     $('forget').onclick = () => { past = []; store.set('past', past); list(); };
     const voice = () => { $('snd').textContent = 'sound: ' + (sound ? 'on' : 'off'); $('snd').setAttribute('aria-pressed', sound); };
-    $('snd').onclick = () => { sound = !sound; store.set('sound', sound); voice(); if (sound) wake(); else if (ac) ac.suspend(); };
+    $('snd').onclick = () => { sound = !sound; store.set('sound', sound); voice(); if (sound) wake(); else if (ac) ac.suspend().catch(quiet); };
     voice();
     $('simple').onclick = () => { store.set('view', 'simple'); location.href = 'simple.html'; };
     // tap the table to roll, swipe it to throw the dice that way, or drag a die to move it
-    let from = null;   // where the finger went down: {id, x, y, die, held}
+    let from = null;   // where the finger went down: {x, y, slack, die, held, id}
     const cell = (x, y) => { const k = canvas.width / innerWidth; return [x * k / cw, y * k / ch]; };
-    const near = (e) => (e.pointerType === 'mouse' ? 4 : 20) * canvas.width / innerWidth / cw;
-    canvas.addEventListener('pointerdown', (e) => {
-      if (from || !e.isPrimary || e.button > 0) return;
-      from = { id: e.pointerId, x: e.clientX, y: e.clientY, slack: near(e), held: false };
-      from.die = $('past').hidden && !busy && go.at(...cell(from.x, from.y), from.slack);
-      try { canvas.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ }
-    });
-    canvas.addEventListener('pointermove', (e) => {
-      if (!from) { if (e.pointerType === 'mouse') canvas.style.cursor = !busy && go.at(...cell(e.clientX, e.clientY), near(e)) ? 'grab' : ''; return; }
-      if (e.pointerId !== from.id || !from.die) return;
-      if (!from.held && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 6) {
-        from.held = go.grab(...cell(from.x, from.y), from.slack);
-        from.die = from.held;
-        if (from.held) { wake(); moving = true; canvas.style.cursor = 'grabbing'; }
+    const near = (px) => px * canvas.width / innerWidth / cw;
+    const down = (x, y, px, id) => {
+      if (from && from.held) go.drop();   // a release that never reached us
+      from = { x, y, id, slack: near(px), held: false };
+      from.die = $('past').hidden && !busy && go.at(...cell(x, y), from.slack);
+    };
+    const move = (x, y) => {
+      if (!from.die) return;
+      if (!from.held && Math.hypot(x - from.x, y - from.y) > 6) {
+        from.held = from.die = go.grab(...cell(from.x, from.y), from.slack);
+        if (from.held) { moving = true; canvas.style.cursor = 'grabbing'; }
       }
-      if (from.held) go.drag(...cell(e.clientX, e.clientY));
-    });
-    const letGo = (e) => {
-      if (!from || e.pointerId !== from.id) return;
+      if (from.held) go.drag(...cell(x, y));
+    };
+    const up = (x, y, cancelled) => {
       const was = from;
       from = null; canvas.style.cursor = '';
-      if (was.held) { go.drop(); return; }
-      if (e.type === 'pointercancel') return;
-      const dx = e.clientX - was.x, dy = e.clientY - was.y;
+      if (was.held) { go.drop(); wake(); return; }
+      if (cancelled) return;
       if (!$('past').hidden) { $('past').hidden = true; $('log').setAttribute('aria-expanded', false); return; }
+      const dx = x - was.x, dy = y - was.y;
       if (Math.hypot(dx, dy) > 24) roll(dx, dy); else roll();
     };
-    canvas.addEventListener('pointerup', letGo);
-    canvas.addEventListener('pointercancel', letGo);
+    // Fingers come in as touch events, not pointer events: a phone may take a pointer away to
+    // scroll or to swipe a page shut, but not a touch whose default has been prevented.
+    const finger = (e) => [...e.changedTouches].find((t) => from && t.identifier === from.id);
+    const own = { passive: false };
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.cancelable) e.preventDefault();
+      if (e.touches.length > 1) return;   // one die at a time
+      const t = e.changedTouches[0];
+      down(t.clientX, t.clientY, 20, t.identifier);
+    }, own);
+    canvas.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); const t = finger(e); if (t) move(t.clientX, t.clientY); }, own);
+    canvas.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); const t = finger(e); if (t) up(t.clientX, t.clientY, false); }, own);
+    canvas.addEventListener('touchcancel', (e) => { const t = finger(e); if (t) up(t.clientX, t.clientY, true); });
+    // a mouse or a pen
+    const touch = (e) => e.pointerType === 'touch' && 'ontouchstart' in window;
+    canvas.addEventListener('pointerdown', (e) => {
+      if (touch(e) || e.button > 0) return;
+      down(e.clientX, e.clientY, 4, 'pointer');
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* already gone */ }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (touch(e)) return;
+      if (from) move(e.clientX, e.clientY);
+      else canvas.style.cursor = !busy && go.at(...cell(e.clientX, e.clientY), near(4)) ? 'grab' : '';
+    });
+    canvas.addEventListener('pointerup', (e) => { if (from && !touch(e)) up(e.clientX, e.clientY, false); });
+    canvas.addEventListener('pointercancel', (e) => { if (from && !touch(e)) up(e.clientX, e.clientY, true); });
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       if ((e.key === ' ' || e.key === 'Enter') && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); roll(); }
     });
     let wait = 0;
     addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(resize, 120); });
-    document.addEventListener('visibilitychange', () => { if (ac && sound) document.hidden ? ac.suspend() : ac.resume(); });
+    document.addEventListener('visibilitychange', () => { if (ac && sound) (document.hidden ? ac.suspend() : ac.resume()).catch(quiet); });
   }
 
   window.diceReady = (api) => {

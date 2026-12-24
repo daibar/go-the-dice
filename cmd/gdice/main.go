@@ -123,19 +123,17 @@ func (c *console) table(pool roll.Pool) (roll.Pool, bool, error) {
 	begin := time.Now()
 	now := func() float64 { return time.Since(begin).Seconds() }
 	s := &scene.Scene{}
-	var shown []string // what each line of the screen has now
+	var paint painter
 	fit := func() {
 		cols, rows := size()
 		s.Resize(cols, rows-1, 2, 0, 0) // the last line is for words
-		shown = nil
-		out.WriteString("\x1b[0m\x1b[2J")
+		paint = painter{}
 	}
 	fit()
 	s.Lay(pool, 0)
 	keep, last, said := 0, 0, ""
 	dark, lastDark := false, false
-	beat := time.NewTicker(time.Second / 25)
-	defer beat.Stop()
+	next := time.Now() // when to draw again
 	for {
 		change := true
 		select {
@@ -143,6 +141,7 @@ func (c *console) table(pool roll.Pool) (roll.Pool, bool, error) {
 			return pool, false, nil
 		case <-c.resized:
 			fit()
+			next = time.Now()
 			continue
 		case k, ok := <-c.keys:
 			if !ok || k == 'q' || k == 4 {
@@ -154,6 +153,7 @@ func (c *console) table(pool roll.Pool) (roll.Pool, bool, error) {
 			if s.Moving() {
 				continue
 			}
+			next = time.Now() // answer a key at once
 			switch {
 			case k == ' ' || k == '\n' || k == '\r':
 				if len(pool.Groups) > 0 {
@@ -191,7 +191,7 @@ func (c *console) table(pool roll.Pool) (roll.Pool, bool, error) {
 				s.Lay(pool, now())
 			}
 			continue
-		case <-beat.C:
+		case <-time.After(time.Until(next)):
 		}
 		s.Frame(now())
 		line := said
@@ -203,18 +203,25 @@ func (c *console) table(pool roll.Pool) (roll.Pool, bool, error) {
 				line = "space rolls, 1-7 add dark dice (d: light), + - k c change them, m menu, q leaves"
 			}
 		}
-		shown = draw(out, s, pool.String(), line, shown)
+		label(s)
+		line = " " + pool.String() + "   " + line
+		sent := paint.paint(s.Cells, s.Cols, s.Rows, true, line[:min(len(line), max(s.Cols-1, 0))])
+		least := time.Second / 8
+		if s.Moving() {
+			least = time.Second / 25
+		}
+		next = time.Now().Add(pause(len(sent), s.Moving(), least))
+		out.WriteString(sent)
 		if err := out.Flush(); err != nil {
 			return pool, false, err
 		}
 	}
 }
 
-// draw sends the picture, leaving out the lines that have not changed, which
-// matters over a network. It returns what is on the screen now.
-func draw(out *bufio.Writer, s *scene.Scene, pool, line string, shown []string) []string {
+// label writes the numbers on the dice straight into the picture.
+func label(s *scene.Scene) {
 	grid := s.Cells
-	for _, l := range s.Labels { // written straight into the picture
+	for _, l := range s.Labels {
 		c, r := int(l.Col)-len(l.Text)/2, int(l.Row)
 		col := [3]byte{244, 237, 221}
 		if l.Dropped {
@@ -228,38 +235,4 @@ func draw(out *bufio.Writer, s *scene.Scene, pool, line string, shown []string) 
 			}
 		}
 	}
-	if len(shown) != s.Rows+1 {
-		shown = make([]string, s.Rows+1)
-	}
-	put := func(r int, text string) {
-		if text != shown[r] {
-			fmt.Fprintf(out, "\x1b[%d;1H%s", r+1, text)
-			shown[r] = text
-		}
-	}
-	var sb strings.Builder
-	for r := 0; r < s.Rows; r++ {
-		sb.Reset()
-		var on [3]byte
-		first := true
-		for c := 0; c < s.Cols; c++ {
-			g := grid[(r*s.Cols+c)*4:]
-			if g[0] != ' ' {
-				// nearby shades count as the same, to send less
-				k := [3]byte{g[1] &^ 7, g[2] &^ 7, g[3] &^ 7}
-				if first || k != on {
-					fmt.Fprintf(&sb, "\x1b[38;2;%d;%d;%dm", k[0], k[1], k[2])
-					on, first = k, false
-				}
-			}
-			sb.WriteByte(g[0])
-		}
-		put(r, sb.String())
-	}
-	line = " " + pool + "   " + line
-	if len(line) > s.Cols-1 {
-		line = line[:s.Cols-1]
-	}
-	put(s.Rows, fmt.Sprintf("\x1b[38;2;169;230;187m%s\x1b[K", line))
-	return shown
 }

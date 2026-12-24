@@ -1,9 +1,7 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/daibar/go-the-dice/internal/roll"
@@ -19,9 +17,9 @@ const night = `  .        _.-----._        .
 `
 
 // lines is the simple version: one roll per line typed, no colour, no cursor
-// movement. It works on any terminal at all.
-func lines(pool roll.Pool) {
-	in := bufio.NewScanner(os.Stdin)
+// movement. It works on any terminal at all. It gives back the dice as they
+// were left, and whether to go back to the menu.
+func (c *console) lines(pool roll.Pool) (roll.Pool, bool) {
 	for {
 		r := pool.Roll()
 		total := fmt.Sprint(r.Total)
@@ -29,14 +27,13 @@ func lines(pool roll.Pool) {
 		fmt.Printf("\n"+night, strings.Repeat(" ", left)+total+strings.Repeat(" ", 13-left-len(total)))
 		fmt.Printf("%s: %s\n\n", pool, r)
 		for {
-			fmt.Print("enter rolls again, or type dice, or q: ")
-			if !in.Scan() {
-				fmt.Println()
-				return
+			fmt.Print("enter rolls again, or type dice; m menu, q leaves: ")
+			text, ok := c.line("mq")
+			if !ok || text == "q" {
+				return pool, false
 			}
-			text := strings.TrimSpace(in.Text())
-			if text == "q" {
-				return
+			if text == "m" {
+				return pool, true
 			}
 			if text == "" {
 				break

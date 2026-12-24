@@ -38,11 +38,15 @@ described at the top of `web/simple.js`; change it in both or not at all.
 
 ```
 make gdice
-./gdice 2d6+3        # the table; needs 24-bit colour, and looks best in a big window
-./gdice 2d6+1d6dark  # two light dice and a dark one
-./gdice -s 2d6+3     # the simple version
-./gdice -p 4d6kh3    # 4d6kh3: d6 1, d6 6, d6 (1), d6 5 = 12
+./gdice 2d6+3           # asks: Simple, Rich or Quit
+./gdice --simple 2d6+3  # straight to the simple version (or -s)
+./gdice --rich 2d6+3    # straight to the table; needs 24-bit colour and a big window
+./gdice 2d6+1d6dark     # two light dice and a dark one
+./gdice -p 4d6kh3       # 4d6kh3: d6 1, d6 6, d6 (1), d6 5 = 12
 ```
+
+Simple is highlighted at the start, so Enter picks it; `s`, `r` and `q` pick too. `m` goes back to that
+menu from either version, with the same dice. Go the Tarot and Sols Interactive start the same way.
 
 `./gdice -h` lists the keys and the notation. `make install` puts it in `~/.local/bin`.
 

@@ -7,64 +7,121 @@ import (
 	"github.com/daibar/go-the-dice/internal/roll"
 )
 
-func TestDragging(t *testing.T) {
-	for _, text := range []string{"d20", "2d6+1d6dark", "20d8", "3d100"} {
+func TestTossingOne(t *testing.T) {
+	for _, text := range []string{"d20", "2d6+1d6dark", "8d8kh1", "2d100", "d4+d10"} {
 		s := &Scene{}
 		s.Resize(98, 142, 1.5, 0, 48)
 		pool, _ := roll.Parse(text)
 		s.Throw(pool.Roll(), 0, 0, -1)
-		s.Frame(0.5)
+		s.move(0.5)
 		if s.Grab(s.cx, s.cy/s.asp, 500) {
 			t.Fatal("caught a die in flight")
 		}
-		s.Frame(5)
-		shown, total := []string{}, s.total
-		for _, d := range s.dice {
-			shown = append(shown, up(d))
-		}
-		x, y := s.project(s.dice[0].pos)
-		if !s.Grab(x, y/s.asp, 3) || s.held != s.dice[0] {
-			t.Fatalf("%s: missed the die", text)
-		}
-		now, landed := 5.0, 0
-		step := func() {
-			now += 0.025
-			hits, done := s.Frame(now)
-			landed += len(hits)
-			if done {
-				t.Fatal("moving a die ended the roll again")
+		now := 5.0
+		s.move(now)
+		for n := 0; n < 24; n++ {
+			h := s.dice[n%len(s.dice)]
+			x, y := s.project(h.pos)
+			s.Grab(x, y/s.asp, 3)
+			h = s.held
+			type mark struct {
+				spot vec
+				face string
 			}
+			was := map[*die]mark{}
 			for _, d := range s.dice {
-				if math.Abs(d.pos[0]) > s.bx || math.Abs(d.pos[1]) > s.by {
-					t.Fatalf("%s: a die left the table", text)
-				}
-				for _, v := range d.s.verts {
-					if d.pos[2]+d.m[2].dot(v)*d.r < -1e-9 {
-						t.Fatalf("%s: a die is under the table", text)
+				was[d] = mark{d.spot, up(d)}
+			}
+			for i := 0; i < 12; i++ {
+				a := float64(i+n) / 4
+				s.Drag(s.cx+45*math.Cos(a), s.cy/s.asp+30*math.Sin(a))
+				now += 0.025
+				s.move(now)
+			}
+			before, m := h.pos, h.m
+			want := 0
+			if !s.Toss(now, func(k int) int { want = n%k + 1; return want }) {
+				t.Fatal("nothing in the hand")
+			}
+			if h.kind == tens {
+				want = (want - 1) * 10
+			}
+			dice, all := s.Read()
+			if !all {
+				t.Fatal("not all rolled")
+			}
+			r := pool.Score(dice)
+			s.Expect(r)
+			s.move(now)
+			if jump := h.pos.sub(before).len(); jump > 0.3 || h.m[2].sub(m[2]).len() > 0.05 {
+				t.Fatalf("%s: jumps by %.2f, turns by %.2f on leaving the hand", text, jump, h.m[2].sub(m[2]).len())
+			}
+			ends, landed := 0, 0
+			for i := 0; i < 70; i++ {
+				now += 0.025
+				hits, done := s.move(now)
+				landed += len(hits)
+				ends += b2i(done)
+				for _, v := range h.s.verts {
+					if h.pos[2]+h.m[2].dot(v)*h.r < -1e-9 {
+						t.Fatalf("%s: under the table", text)
 					}
 				}
 			}
-		}
-		for i := 0; i < 60; i++ { // right round the table, and far off it
-			a := float64(i) / 8
-			s.Drag(s.cx+60*math.Cos(a), s.cy/s.asp+50*math.Sin(a))
-			step()
-		}
-		if s.held.lift < 0.5*s.held.r {
-			t.Errorf("%s: not lifted", text)
-		}
-		s.Drop()
-		for i := 0; i < 60; i++ {
-			step()
-		}
-		if s.Loose() || landed == 0 || s.total != total {
-			t.Errorf("%s: loose %v, landed %d, total %s then %s", text, s.Loose(), landed, total, s.total)
-		}
-		for i, d := range s.dice {
-			if up(d) != shown[i] {
-				t.Errorf("%s: a die changed from %s to %s", text, shown[i], up(d))
+			if ends != 1 || landed == 0 || s.Moving() || s.total != itoa(r.Total) || s.shown < 0 {
+				t.Fatalf("%s: %d ends, %d hits, total %s, want %d", text, ends, landed, s.total, r.Total)
+			}
+			got := up(h)
+			if h.kind == tens && got == "00" {
+				got = "0"
+			}
+			if got != itoa(want) {
+				t.Errorf("%s: shows %s, want %d", text, got, want)
+			}
+			for _, d := range s.dice {
+				if d != h && (d.spot != was[d].spot || up(d) != was[d].face) {
+					t.Errorf("%s: another die changed", text)
+				}
+				if d != h && d.spot.sub(h.spot).len() < 1.4*h.r {
+					t.Errorf("%s: landed on another die, %.2f apart, size %.2f", text, d.spot.sub(h.spot).len(), h.r)
+				}
+				if math.Abs(d.spot[0]) > s.bx || math.Abs(d.spot[1]) > s.by {
+					t.Errorf("%s: off the table", text)
+				}
 			}
 		}
+	}
+}
+
+func TestRollingOneByOne(t *testing.T) {
+	s := &Scene{}
+	s.Resize(98, 142, 1.5, 0, 48)
+	pool, _ := roll.Parse("2d6")
+	s.Lay(pool, 0)
+	now := 1.0
+	s.move(now)
+	for i, d := range s.dice {
+		x, y := s.project(d.pos)
+		if !s.Grab(x, y/s.asp, 2) || !s.Toss(now, roll.Fair) {
+			t.Fatal("not tossed")
+		}
+		dice, all := s.Read()
+		if all != (i == 1) {
+			t.Fatal("wrong about which are rolled")
+		}
+		if all {
+			s.Expect(pool.Score(dice))
+		}
+		now += 3
+		s.move(now)
+		if (s.shown >= 0) != all {
+			t.Fatal("the total should come with the last die")
+		}
+	}
+	s.Grab(s.cx, s.cy/s.asp, 500)
+	s.Drop() // put down, not rolled
+	if s.shown < 0 || s.Toss(now, roll.Fair) {
+		t.Error("a cancelled drag changed something")
 	}
 }
 
@@ -75,14 +132,14 @@ func TestDiceStayPut(t *testing.T) {
 	s.Resize(98, 142, 1.5, 0, 48)
 	pool, _ := roll.Parse("2d6+1d20dark")
 	s.Throw(pool.Roll(), 0, 0, -1)
-	s.Frame(5)
+	s.move(5)
 	s.Grab(s.cx, s.cy/s.asp, 500)
 	s.Drag(20, 60)
-	s.Frame(5.02)
+	s.move(5.02)
 	s.Drop()
 	now := 6.0
 	for ; now < 7; now += 0.03 {
-		s.Frame(now)
+		s.move(now)
 	}
 	add := []struct {
 		sides int
@@ -101,7 +158,7 @@ func TestDiceStayPut(t *testing.T) {
 		s.Lay(pool, now)
 		for x := 0; x < 60; x++ {
 			now += 0.03
-			s.Frame(now)
+			s.move(now)
 		}
 		kept := 0
 		for _, d := range s.dice {
@@ -142,7 +199,7 @@ func TestDiceStayPut(t *testing.T) {
 		t.Errorf("%d dice, want %d", len(s.dice), n-2)
 	}
 	s.Resize(220, 70, 1.5, 90, 0)
-	s.Frame(now + 1)
+	s.move(now + 1)
 	for _, d := range s.dice {
 		if math.Abs(d.spot[0]) > s.bx || math.Abs(d.spot[1]) > s.by {
 			t.Error("a die is off the table after turning the phone")
@@ -156,7 +213,7 @@ func TestFillingTheTable(t *testing.T) {
 	var pool roll.Pool
 	for pool.Add(20, pool.Count()%2 == 0) {
 		s.Lay(pool, float64(pool.Count()))
-		s.Frame(float64(pool.Count()) + 0.9)
+		s.move(float64(pool.Count()) + 0.9)
 	}
 	for i, a := range s.dice {
 		for _, b := range s.dice[:i] {

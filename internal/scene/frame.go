@@ -61,7 +61,7 @@ func (s *Scene) Lay(p roll.Pool, now float64) {
 		}
 		for _, d := range fresh {
 			d.r, d.want = size, size
-			d.spot = room(down, size, bx, by)
+			d.spot = room(down, size, bx, by, vec{})
 			down = append(down, d)
 		}
 	}
@@ -77,9 +77,9 @@ func (s *Scene) Lay(p roll.Pool, now float64) {
 	s.Labels = nil
 }
 
-// room finds a free place for one more die: as near the middle as it can be
+// room finds a free place for one more die: as near a place as it can be
 // without crowding the others, or else the widest gap there is.
-func room(down []*die, r, bx, by float64) vec {
+func room(down []*die, r, bx, by float64, near vec) vec {
 	best, at := math.Inf(-1), vec{}
 	x, y := math.Max(0, bx-r), math.Max(0, by-r)
 	for i := -16; i <= 16; i++ {
@@ -89,7 +89,7 @@ func room(down []*die, r, bx, by float64) vec {
 			for _, d := range down {
 				gap = math.Min(gap, d.spot.sub(p).len())
 			}
-			if v := gap - 0.01*r*p.len(); v > best {
+			if v := gap - 0.01*r*p.sub(near).len(); v > best {
 				best, at = v, p
 			}
 		}
@@ -135,6 +135,20 @@ func (s *Scene) Moving() bool { return s.moving }
 // Frame paints the moment t (seconds). It returns how hard each die that
 // struck the table in this frame hit it, and whether the total just appeared.
 func (s *Scene) Frame(t float64) (hits []float64, done bool) {
+	hits, done = s.move(t)
+	if s.stale {
+		s.shadows()
+		s.stale = false
+	}
+	s.backdrop(t)
+	s.drawDice()
+	s.drawFire(t)
+	s.label()
+	return hits, done
+}
+
+// move brings everything on to the moment t, without painting it.
+func (s *Scene) move(t float64) (hits []float64, done bool) {
 	dt := clamp(t-s.now, 0, 0.05)
 	s.now = t
 	for _, d := range s.dice {
@@ -147,17 +161,12 @@ func (s *Scene) Frame(t float64) (hits []float64, done bool) {
 		}
 	}
 	hits = append(hits, s.carry(dt)...)
-	if s.stale {
-		s.shadows()
-		s.stale = false
-	}
 	if s.moving && t >= s.final {
-		s.moving, s.shown, s.omen, done = false, t, s.result.Omen(), true
+		s.moving, done = false, true
+		if s.total != "" {
+			s.shown, s.omen = t, s.result.Omen()
+		}
 	}
-	s.backdrop(t)
-	s.drawDice()
-	s.drawFire(t)
-	s.label()
 	return hits, done
 }
 
@@ -506,6 +515,8 @@ func (s *Scene) drawDice() {
 		s.depth[i] = math.Inf(-1)
 	}
 	moon := s.moonColour().mul(0.95)
+	some, all := s.rolled()
+	waiting := some && !all // dice still to be rolled stand back
 	for _, d := range s.dice {
 		x, y := s.project(d.pos)
 		R := d.r*s.unit + 1
@@ -524,7 +535,7 @@ func (s *Scene) drawDice() {
 			edge = vec{0.46, 0.48, 0.54} // a pale rim, or it would sink into the table
 			base = vec{0.20, 0.22, 0.29}
 		}
-		faded := d.out && !s.moving && s.shown >= 0
+		faded := d.out && !s.moving && s.shown >= 0 || waiting && !d.rolled
 		if faded {
 			base = base.mul(0.42)
 		}

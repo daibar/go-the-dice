@@ -22,6 +22,10 @@ type die struct {
 	axis   vec // what it rolls about
 	theta  float64
 	twist  float64
+	turn   vec     // and what the twist is about
+	roam   float64 // ground covered for each radian, in radii
+	hop    float64 // how high it bounces, 1 for a proper throw
+	rolled bool    // it shows a result, and was not just set down
 	start  float64
 	t1     float64
 	drop   bool // appears by falling a little, not thrown
@@ -100,12 +104,15 @@ func (d *die) place(t float64) float64 {
 	}
 	d.settle = t >= d.end()-d.start || d.drop && t > 0.32
 	twist := 0.0
+	if d.turn == (vec{}) {
+		d.turn, d.roam, d.hop = vec{0, 0, 1}, 0.86, 1
+	}
 	if left > step {
 		twist = d.twist * (left - step) / math.Max(1e-6, d.theta-step)
 	}
-	d.m = spin(d.axis, -left).times(spin(vec{0, 0, 1}, twist)).times(d.rest)
-	d.pos = d.spot.sub(d.dir.mul(left * d.r * 0.86))
-	d.pos[2] = d.s.support(d.m)*d.r + high*math.Min(1.4, d.r)
+	d.m = spin(d.axis, -left).times(spin(d.turn, twist)).times(d.rest)
+	d.pos = d.spot.sub(d.dir.mul(left * d.r * d.roam))
+	d.pos[2] = d.s.support(d.m)*d.r + high*d.hop*math.Min(1.4, d.r)
 	hard := 0.0
 	if hits > d.hits {
 		hard = 1 / float64(hits)
@@ -118,14 +125,18 @@ func (d *die) place(t float64) float64 {
 	return hard
 }
 
+// pose lays a die with a face up, turned a little to one side.
+func pose(s *solid, face int, turned float64) mat {
+	return spin(vec{0, 0, 1}, (turned-0.5)*0.7).times(s.rest[face])
+}
+
 // bodies turns results into dice: one each, but two for a d100.
 func bodies(dice []roll.Die) []*die {
 	var out []*die
 	add := func(kind, sides, face int, label string, d roll.Die, rng *rand.Rand) {
 		s := solids[kind]
-		yaw := (rng.Float64() - 0.5) * 0.7
 		out = append(out, &die{kind: kind, sides: sides, s: s, value: face, label: label, dark: d.Dark, out: d.Dropped,
-			rest: spin(vec{0, 0, 1}, yaw).times(s.rest[face])})
+			rest: pose(s, face, rng.Float64())})
 	}
 	rng := rand.New(rand.NewSource(rand.Int63()))
 	for _, d := range dice {
@@ -214,6 +225,7 @@ func throw(ds []*die, now, dx, dy float64) {
 		d.twist = (rand.Float64() - 0.5) * 7
 		d.t1 = 1.0 + rand.Float64()*0.35
 		d.start = now + float64(i)*math.Min(0.07, 0.6/float64(len(ds)))
-		d.hits = 0
+		d.hits, d.rolled = 0, true
+		d.turn, d.roam, d.hop = vec{0, 0, 1}, 0.86, 1
 	}
 }

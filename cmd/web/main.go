@@ -12,6 +12,12 @@ import (
 	"github.com/daibar/go-the-dice/internal/scene"
 )
 
+// outcome is a result as the page keeps it.
+func outcome(r roll.Result) map[string]any {
+	text := r.String()
+	return map[string]any{"total": r.Total, "omen": r.Omen(), "text": text[:strings.LastIndex(text, " = ")]}
+}
+
 func main() {
 	s := &scene.Scene{}
 	var pool roll.Pool
@@ -43,10 +49,24 @@ func main() {
 			return out
 		},
 		// moving one die by hand: places are in cells, slack is how near is near enough
-		"at":    func(a []js.Value) any { return s.At(num(a, 0), num(a, 1), num(a, 2)) >= 0 },
-		"grab":  func(a []js.Value) any { return s.Grab(num(a, 0), num(a, 1), num(a, 2)) },
-		"drag":  func(a []js.Value) any { s.Drag(num(a, 0), num(a, 1)); return nil },
-		"drop":  func([]js.Value) any { s.Drop(); return nil },
+		"at":   func(a []js.Value) any { return s.At(num(a, 0), num(a, 1), num(a, 2)) >= 0 },
+		"grab": func(a []js.Value) any { return s.Grab(num(a, 0), num(a, 1), num(a, 2)) },
+		"drag": func(a []js.Value) any { s.Drag(num(a, 0), num(a, 1)); return nil },
+		"drop": func([]js.Value) any { s.Drop(); return nil },
+		// toss(t) lets go of the die in hand and rolls it: false if there was none,
+		// true if other dice are still to be rolled, or else what they all come to
+		"toss": func(a []js.Value) any {
+			if !s.Toss(num(a, 0), roll.Fair) {
+				return false
+			}
+			dice, all := s.Read()
+			if !all {
+				return true
+			}
+			r := pool.Score(dice)
+			s.Expect(r)
+			return outcome(r)
+		},
 		"still": func(a []js.Value) any { s.Still = a[0].Bool(); return nil },
 		// set(notation) replaces the pool; false if it can't be read
 		"set": func(a []js.Value) any {
@@ -74,8 +94,7 @@ func main() {
 		"roll": func(a []js.Value) any {
 			r := pool.Roll()
 			s.Throw(r, num(a, 0), num(a, 1), num(a, 2))
-			text := r.String()
-			return map[string]any{"total": r.Total, "omen": r.Omen(), "text": text[:strings.LastIndex(text, " = ")]}
+			return outcome(r)
 		},
 	}
 	api := js.Global().Get("Object").New()

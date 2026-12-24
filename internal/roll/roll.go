@@ -289,22 +289,36 @@ func fair(n int) int {
 	}
 }
 
+// Fair draws one number from 1 to n.
+func Fair(n int) int { return fair(n) }
+
 // Roll throws the pool.
 func (p Pool) Roll() Result { return p.rollWith(fair) }
 
 func (p Pool) rollWith(draw func(int) int) Result {
-	r := Result{Mod: p.Mod, Total: p.Mod}
+	var dice []Die
 	for _, g := range p.Groups {
-		first := len(r.Dice)
 		for i := 0; i < g.N; i++ {
-			r.Dice = append(r.Dice, Die{Sides: g.Sides, Value: draw(g.Sides), Dark: g.Dark})
+			dice = append(dice, Die{Sides: g.Sides, Value: draw(g.Sides), Dark: g.Dark})
+		}
+	}
+	return p.Score(dice)
+}
+
+// Score works out what counts and the total for dice that have been rolled,
+// listed in the order of the pool's groups.
+func (p Pool) Score(dice []Die) Result {
+	r := Result{Dice: append([]Die(nil), dice...), Mod: p.Mod, Total: p.Mod}
+	first := 0
+	for _, g := range p.Groups {
+		dice := r.Dice[first : first+g.N]
+		first += g.N
+		order := make([]int, len(dice))
+		for i := range order {
+			order[i] = i
+			dice[i].Dropped = false
 		}
 		if g.Keep != 0 {
-			dice := r.Dice[first:]
-			order := make([]int, len(dice))
-			for i := range order {
-				order[i] = i
-			}
 			sort.SliceStable(order, func(a, b int) bool {
 				if g.Keep > 0 {
 					return dice[order[a]].Value > dice[order[b]].Value
@@ -315,7 +329,7 @@ func (p Pool) rollWith(draw func(int) int) Result {
 				dice[i].Dropped = true
 			}
 		}
-		for _, d := range r.Dice[first:] {
+		for _, d := range dice {
 			if !d.Dropped {
 				r.Total += d.Value
 			}

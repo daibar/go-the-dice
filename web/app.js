@@ -226,9 +226,16 @@
     latest = { pool: p.text, ...go.roll(now(), dx, dy) };
     busy = moving = true; $('say').textContent = ''; $('past').hidden = true; show();
   }
+  // a die let go of from the hand rolls again; the others stay as they are
+  function reroll() {
+    const r = go.toss(now());
+    if (!r) return;
+    latest = r === true ? null : { pool: go.pool().text, ...r };
+    busy = moving = true; $('say').textContent = ''; show();
+  }
   function settled() {
     busy = false;
-    if (!latest) return;
+    if (!latest) { $('say').textContent = 'Some dice are still to be rolled.'; show(); return; }
     $('say').textContent = `${latest.pool}: ${latest.total}. ${latest.text}`;
     past.unshift(latest); past = past.slice(0, 50); store.set('past', past);
     if (latest.omen > 0) bell(523, 3.5); else if (latest.omen < 0) bell(98, 5);
@@ -314,7 +321,7 @@
     const up = (x, y, cancelled) => {
       const was = from;
       from = null; canvas.style.cursor = '';
-      if (was.held) { go.drop(); wake(); return; }
+      if (was.held) { wake(); if (cancelled) go.drop(); else reroll(); return; }
       if (cancelled) return;
       if (!$('past').hidden) { $('past').hidden = true; $('log').setAttribute('aria-expanded', false); return; }
       const dx = x - was.x, dy = y - was.y;

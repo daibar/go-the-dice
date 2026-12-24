@@ -14,8 +14,9 @@ Tap dice to put them on the table, then **ROLL**, tap the table, or swipe to thr
 - `−` / `+`: a modifier.
 - `keep all` / `keep high` / `keep low`: count every die, or only the highest or lowest of each kind
   and colour (`2d20` with `keep high` is advantage).
-- Drag a die to pick it up and move it about the table, just for fun. It keeps its number, and
-  its place when you add more dice. (Rich view only.)
+- Drag a die and let go to reroll just that one, the way you flick it. The others keep their places and
+  numbers. You can also roll dice one by one: the total comes once every die has been rolled.
+  (Rich view only.)
 - `past rolls`: the last 50, kept in this browser only.
 
 A 20 on a d20 turns the moon gold. A 1 turns it to blood.

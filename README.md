@@ -20,11 +20,22 @@ A 20 on a d20 turns the moon gold. A 1 turns it to blood.
 Rolls come from the system's secure random source, with every face equally likely. The result is
 drawn first; the throw is then worked out backwards from the die lying on that face.
 
+## Rich and simple
+
+Both the page and the terminal program come in two versions. The rich one is the full scene. The
+simple one is for slow or old devices: small text drawings, no WebAssembly, no canvas and no animation.
+
+In the browser, `simple view` and `rich view` switch between them. They share one saved state (the
+dice, modifier, keep rule and past rolls), so you can change over at any time. The page opens in the
+version you used last, and falls back to the simple one if the rich one can't run. The format is
+described at the top of `web/simple.js`; change it in both or not at all.
+
 ## In a terminal
 
 ```
 make gdice
 ./gdice 2d6+3        # the table; needs 24-bit colour, and looks best in a big window
+./gdice -s 2d6+3     # the simple version
 ./gdice -p 4d6kh3    # 4d6kh3: d6 1, d6 6, d6 (1), d6 5 = 12
 ```
 

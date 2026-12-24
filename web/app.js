@@ -288,6 +288,7 @@
     const voice = () => { $('snd').textContent = 'sound: ' + (sound ? 'on' : 'off'); $('snd').setAttribute('aria-pressed', sound); };
     $('snd').onclick = () => { sound = !sound; store.set('sound', sound); voice(); if (sound) wake(); else if (ac) ac.suspend(); };
     voice();
+    $('simple').onclick = () => { store.set('view', 'simple'); location.href = 'simple.html'; };
     // tap the table to roll, or swipe to throw the dice that way
     let from = null;
     canvas.addEventListener('pointerdown', (e) => { from = [e.clientX, e.clientY]; });
@@ -323,7 +324,7 @@
     requestAnimationFrame(tick);
   };
 
-  const failed = (e) => { console.error(e); $('roll').textContent = 'the dice would not wake: reload to try again'; };
+  const failed = (e) => { console.error(e); location.replace('simple.html'); }; // the simple view needs none of this
   (async () => {
     const rt = new Go();
     const got = await fetch('dice.wasm');

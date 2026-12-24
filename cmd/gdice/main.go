@@ -19,6 +19,7 @@ import (
 const usage = `gdice: dice at night, in text.
 
   gdice [dice]        open the table, with these dice on it (default d20)
+  gdice -s [dice]     the simple version: plain text, no colour or animation
   gdice -p [dice]     just print a roll
 
 Dice: 2d6+3, 4d6kh3 (keep the highest 3), 2d20kl1 (keep the lowest), d%.
@@ -32,6 +33,7 @@ On the table:
 
 func main() {
 	plain := flag.Bool("p", false, "print one roll and leave")
+	simple := flag.Bool("s", false, "plain text, for slow or old terminals")
 	flag.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	flag.Parse()
 	text := strings.Join(flag.Args(), " ")
@@ -45,6 +47,10 @@ func main() {
 	}
 	if *plain || !tty(os.Stdin) || !tty(os.Stdout) {
 		fmt.Printf("%s: %s\n", pool, pool.Roll())
+		return
+	}
+	if *simple {
+		lines(pool)
 		return
 	}
 	if err := table(pool); err != nil {

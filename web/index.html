@@ -11,6 +11,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<script>
+// open the simple view if it was the last one used, or if this browser can't run the rich one
+(function () {
+  var v; try { v = localStorage.getItem('go-the-dice:view'); } catch (e) { /* private mode */ }
+  if (v === '"simple"' || !window.WebAssembly) location.replace('simple.html');
+})();
+</script>
 </head>
 <body>
 <canvas id="table" aria-hidden="true"></canvas>
@@ -18,6 +25,7 @@
 <p id="say" class="unseen" role="status" aria-live="polite"></p>
 <div id="top">
   <button id="log" aria-expanded="false" aria-controls="past">past rolls</button>
+  <button id="simple">simple view</button>
   <button id="snd" aria-pressed="true">sound: on</button>
 </div>
 <section id="past" hidden aria-label="Past rolls"><ol id="rolls"></ol><button id="forget">forget them all</button></section>

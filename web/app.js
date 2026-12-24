@@ -165,7 +165,7 @@
     if (document.hidden || ms - frameAt < (moving ? 24 : calm.matches ? 480 : 78)) return;
     frameAt = ms;
     const f = go.frame(now());
-    moving = f.moving || now() < layUntil;
+    moving = f.moving || f.loose || now() < layUntil;
     if (f.hits.length) knock(f.hits);
     if (f.done) settled();
     painter.paint(); mark();
@@ -292,17 +292,38 @@
     $('snd').onclick = () => { sound = !sound; store.set('sound', sound); voice(); if (sound) wake(); else if (ac) ac.suspend(); };
     voice();
     $('simple').onclick = () => { store.set('view', 'simple'); location.href = 'simple.html'; };
-    // tap the table to roll, or swipe to throw the dice that way
-    let from = null;
-    canvas.addEventListener('pointerdown', (e) => { from = [e.clientX, e.clientY]; });
-    canvas.addEventListener('pointerup', (e) => {
-      if (!from) return;
-      const dx = e.clientX - from[0], dy = e.clientY - from[1];
-      from = null;
+    // tap the table to roll, swipe it to throw the dice that way, or drag a die to move it
+    let from = null;   // where the finger went down: {id, x, y, die, held}
+    const cell = (x, y) => { const k = canvas.width / innerWidth; return [x * k / cw, y * k / ch]; };
+    const near = (e) => (e.pointerType === 'mouse' ? 4 : 20) * canvas.width / innerWidth / cw;
+    canvas.addEventListener('pointerdown', (e) => {
+      if (from || !e.isPrimary || e.button > 0) return;
+      from = { id: e.pointerId, x: e.clientX, y: e.clientY, slack: near(e), held: false };
+      from.die = $('past').hidden && !busy && go.at(...cell(from.x, from.y), from.slack);
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!from) { if (e.pointerType === 'mouse') canvas.style.cursor = !busy && go.at(...cell(e.clientX, e.clientY), near(e)) ? 'grab' : ''; return; }
+      if (e.pointerId !== from.id || !from.die) return;
+      if (!from.held && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 6) {
+        from.held = go.grab(...cell(from.x, from.y), from.slack);
+        from.die = from.held;
+        if (from.held) { wake(); moving = true; canvas.style.cursor = 'grabbing'; }
+      }
+      if (from.held) go.drag(...cell(e.clientX, e.clientY));
+    });
+    const letGo = (e) => {
+      if (!from || e.pointerId !== from.id) return;
+      const was = from;
+      from = null; canvas.style.cursor = '';
+      if (was.held) { go.drop(); return; }
+      if (e.type === 'pointercancel') return;
+      const dx = e.clientX - was.x, dy = e.clientY - was.y;
       if (!$('past').hidden) { $('past').hidden = true; $('log').setAttribute('aria-expanded', false); return; }
       if (Math.hypot(dx, dy) > 24) roll(dx, dy); else roll();
-    });
-    canvas.addEventListener('pointercancel', () => { from = null; });
+    };
+    canvas.addEventListener('pointerup', letGo);
+    canvas.addEventListener('pointercancel', letGo);
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       if ((e.key === ' ' || e.key === 'Enter') && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); roll(); }

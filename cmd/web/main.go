@@ -33,7 +33,7 @@ func main() {
 			for i, h := range hits {
 				hs[i] = h
 			}
-			return map[string]any{"hits": hs, "done": done, "moving": s.Moving()}
+			return map[string]any{"hits": hs, "done": done, "moving": s.Moving(), "loose": s.Loose()}
 		},
 		"labels": func([]js.Value) any {
 			out := make([]any, len(s.Labels))
@@ -42,6 +42,11 @@ func main() {
 			}
 			return out
 		},
+		// moving one die by hand: places are in cells, slack is how near is near enough
+		"at":    func(a []js.Value) any { return s.At(num(a, 0), num(a, 1), num(a, 2)) >= 0 },
+		"grab":  func(a []js.Value) any { return s.Grab(num(a, 0), num(a, 1), num(a, 2)) },
+		"drag":  func(a []js.Value) any { s.Drag(num(a, 0), num(a, 1)); return nil },
+		"drop":  func([]js.Value) any { s.Drop(); return nil },
 		"still": func(a []js.Value) any { s.Still = a[0].Bool(); return nil },
 		// set(notation) replaces the pool; false if it can't be read
 		"set": func(a []js.Value) any {

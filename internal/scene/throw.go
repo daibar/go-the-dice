@@ -31,6 +31,10 @@ type die struct {
 	hits   int
 	settle bool
 
+	// when it is being moved by hand
+	lift, fall float64
+	lean       vec
+
 	// this frame
 	pos  vec
 	m    mat

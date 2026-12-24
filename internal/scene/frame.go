@@ -22,7 +22,7 @@ func (s *Scene) kinds(p roll.Pool) []*die {
 // Lay sets the pool out on the cloth, ready to be thrown. The dice fall into
 // place; no result is shown.
 func (s *Scene) Lay(p roll.Pool, now float64) {
-	s.dice, s.stale = s.kinds(p), true
+	s.dice, s.stale, s.held = s.kinds(p), true, nil
 	arrange(s.dice, s.bx-0.45, s.by-0.45, false)
 	for i, d := range s.dice {
 		d.drop, d.start = true, now+float64(i)*0.02
@@ -36,7 +36,7 @@ func (s *Scene) Lay(p roll.Pool, now float64) {
 // throw on screen, y down.
 func (s *Scene) Throw(r roll.Result, now, dx, dy float64) {
 	s.result = r
-	s.dice, s.stale = bodies(r.Dice), true
+	s.dice, s.stale, s.held = bodies(r.Dice), true, nil
 	arrange(s.dice, s.bx-0.45, s.by-0.45, true)
 	throw(s.dice, now, dx, -dy/sinT)
 	s.total, s.omen, s.shown, s.moving = itoa(r.Total), 0, -1, true
@@ -53,9 +53,10 @@ func (s *Scene) Throw(r roll.Result, now, dx, dy float64) {
 
 // refit puts the dice back on the cloth after the screen changed shape.
 func (s *Scene) refit() {
+	s.held = nil
 	arrange(s.dice, s.bx-0.45, s.by-0.45, false)
 	for _, d := range s.dice {
-		d.settle = false // so it is placed again
+		d.settle, d.lift = false, 0 // so it is placed again
 	}
 }
 
@@ -65,6 +66,7 @@ func (s *Scene) Moving() bool { return s.moving }
 // Frame paints the moment t (seconds). It returns how hard each die that
 // struck the table in this frame hit it, and whether the total just appeared.
 func (s *Scene) Frame(t float64) (hits []float64, done bool) {
+	dt := clamp(t-s.now, 0, 0.05)
 	s.now = t
 	for _, d := range s.dice {
 		if d.settle {
@@ -75,6 +77,7 @@ func (s *Scene) Frame(t float64) (hits []float64, done bool) {
 			hits = append(hits, h)
 		}
 	}
+	hits = append(hits, s.carry(dt)...)
 	if s.stale {
 		s.shadows()
 		s.stale = false

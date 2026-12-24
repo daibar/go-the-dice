@@ -93,6 +93,8 @@ type Scene struct {
 	final  float64
 	result roll.Result
 	moving bool
+	held   *die // in the hand
+	grip   vec  // from the finger to the middle of it
 	stale  bool // the dice moved, so the shadows did too
 	now    float64
 	Still  bool // no tumbling: for people who asked for less motion

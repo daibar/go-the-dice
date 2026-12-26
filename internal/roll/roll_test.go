@@ -119,3 +119,48 @@ func sqrt(v float64) float64 {
 	}
 	return x
 }
+
+func TestParseUnusualTerms(t *testing.T) {
+	for _, in := range []string{
+		"\t\n", "d6++2", "d6−2", "２d6", "twod6", "d6khigh",
+		"9999d6", "9999999999999999999999d6", "20d6+1d6dark",
+		"0d6+1d20", "d6-999-1", "9999999999999999999999",
+	} {
+		t.Run(in, func(t *testing.T) {
+			if p, err := Parse(in); err == nil {
+				t.Errorf("Parse(%q) = %q, want an error", in, p)
+			}
+		})
+	}
+}
+
+func TestModifierBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		input, notation, result string
+		draws                   []int
+	}{
+		{"0", "", " = 0", nil},
+		{"+999", "999", "+999 = 999", nil},
+		{"-999", "-999", "-999 = -999", nil},
+		{"d4+1000-1000", "1d4", "d4 4 = 4", []int{4}},
+		{"d4-4", "1d4-4", "d4 4, -4 = 0", []int{4}},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			p, err := Parse(tc.input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := p.String(); got != tc.notation {
+				t.Errorf("notation = %q, want %q", got, tc.notation)
+			}
+			if got := p.rollWith(fixed(tc.draws...)).String(); got != tc.result {
+				t.Errorf("result = %q, want %q", got, tc.result)
+			}
+		})
+	}
+	p := Pool{Mod: -999}
+	p.AddMod(-1)
+	if p.Mod != -999 {
+		t.Errorf("modifier = %d, want -999", p.Mod)
+	}
+}

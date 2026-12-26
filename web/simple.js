@@ -145,7 +145,8 @@
 
   read(get('pool', '') || '1d20');
   keep = get('keep', 0); if (keep !== 1 && keep !== -1) keep = 0;
-  past = get('past', []); if (!Array.isArray(past)) past = [];
+  past = get('past', []);
+  past = Array.isArray(past) ? past.filter(function (r) { return r !== null; }) : [];
   set('view', 'simple');
   GROUPS.forEach(function (g) {
     g.button = button(g.sides === 100 ? 'd%' : 'd' + g.sides, 'add a ' + (g.dark ? 'dark' : 'light') + ' d' + g.sides, function () { count[g.id] = (count[g.id] || 0) + 1; changed(); });

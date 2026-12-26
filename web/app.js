@@ -17,7 +17,7 @@
     set(k, v) { try { localStorage.setItem('go-the-dice:' + k, JSON.stringify(v)); } catch { /* private mode */ } },
   };
   let past = store.get('past', []);
-  if (!Array.isArray(past)) past = [];
+  past = Array.isArray(past) ? past.filter((r) => r !== null) : [];
   let sound = store.get('sound', true) !== false;
 
   // --- drawing ---------------------------------------------------------------------------------
